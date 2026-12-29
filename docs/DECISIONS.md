@@ -1,0 +1,518 @@
+# Decisions
+
+All sources were checked on 2026-12-27 unless noted. "Tested" means run on the development laptop against the real program with a fake model. "Documented" means read, not tested.
+
+## D1. OpenCode 2.6.7, unmodified
+
+V2 is the current line. V1 stopped at 1.19.6 on 2026-11-17, and V2 uses different names for permissions, tools and packages.
+
+- Repository: `anomalyco/opencode`, MIT licence, native Windows x64 build.
+- File: `opencode-windows-x64.zip`, 131 MB (273 MB unpacked).
+- SHA-256: `f0714eb89b2dc8390b75f1a739f7ac6bd1a873b046db6673672dd9d8d939f1c2`, matching GitHub's published digest.
+- Client: `@opencode/client` 2.6.7.
+- The Rust version (`cli-rs`) is a preview. Not used.
+
+Sources: [releases](https://github.com/anomalyco/opencode/releases), [client](https://opencode.ai/docs/build/client), [API](https://opencode.ai/docs/build/api), [plugin hooks](https://opencode.ai/docs/build/plugins/server/), [permissions](https://opencode.ai/docs/permissions), [policies](https://opencode.ai/docs/policies), [snapshots](https://opencode.ai/docs/snapshots)
+
+### Test results
+
+| Check | Result |
+|---|---|
+| Starts natively on Windows | Yes, ready in 0.5 to 1.1 s |
+| Listens on 127.0.0.1 only | Yes |
+| No password or wrong password | Refused (401) |
+| Reviewer tries write, edit, patch, shell, subagent | All refused, files unchanged. The tools are not offered to the model. |
+| Same write by a normal agent (control) | Works, so the test is valid |
+| Reviewer reads outside the project | Refused |
+| Reviewer reads `.env` | **Allowed** with a simple "allow read" rule; refused after adding an `.env` deny rule |
+| Repo's own config loosens the reviewer | **Succeeded**: the reviewer wrote a file |
+| Repo's own plugin runs when the folder is opened | **Yes, it ran** |
+| Both of the above with `OPENCODE_DISABLE_PROJECT_CONFIG=1` | Blocked |
+| Session-level deny against the same repo config | Blocked |
+| Provider not on our list | No call was made, but no error was seen in the events either |
+| Pause by permission request | Held, continued after approval |
+| Pause by our plugin | Held for 4 s with 0 files written, then all 4 written |
+| Interrupt, then continue | Stopped, no late writes, continued with a new message |
+| Undo in git, with the user's uncommitted line | Exact restore |
+| Undo without git | **Did nothing** |
+| Undo after shell edits | Tracked and new files restored; **git-ignored file not restored** |
+
+`OPENCODE_DISABLE_PROJECT_CONFIG` is now in the official documentation. It also hides `AGENTS.md`, so Zorqel passes that file on itself, marked as information that cannot give permission.
+
+## D2. All model calls go through a Zorqel gateway
+
+One place for keys, local-only, budgets, redaction and source tracking. OpenCode was tested with a local OpenAI-compatible address as its only provider, which is how the gateway will appear to it.
+
+## D3. Reviewers run outside OpenCode
+
+OpenCode's rules worked in our tests, but they depend on configuration being right. A review runner with no write function does not.
+
+## D4. Own checkpoints for undo
+
+See the test results above. OpenCode's documentation also calls its snapshots a convenience and not a backup.
+
+## D5. App versions
+
+Pinned exactly in `package.json`: Electron 45.8.2 (Node 24.24), React 19.3.1, TypeScript 7.1.2, Vite 8.4.6, electron-vite 6.0.0, electron-builder 26.18.0, Zod 4.6.7, Vitest 5.1.2, Playwright 1.66.1, MCP SDK 1.32.3. Tested together in Stage 1: they build, package and run as an installed app.
+
+- **Changed in Stage 1: SQLite comes from Node's built-in `node:sqlite`**, not better-sqlite3. It was tested inside Electron 45.8.2, including full-text search. This removes the only native module from the installer.
+- Also used: `@anthropic-ai/sdk` 1.25.0, marked, DOMPurify, highlight.js and pdf.js.
+- npm blocks install scripts, so `package.json` allows only Electron's.
+- `npm audit` lists 8 issues (7 moderate, 1 high), checked 2026-12-27. All are in packages used only while building; none are in the app. The offered fix for 7 of them is an older electron-builder, so nothing was changed. Check again before release.
+
+## D6. Training permission defaults
+
+A safety aid, not legal advice. The wording below is a summary; open the link for the terms.
+
+| Route | Default | What the official terms say |
+|---|---|---|
+| Anthropic API | Not allowed | Usage policy bars using outputs to train an AI model without prior authorisation. [Policy](https://www.anthropic.com/legal/aup), [commercial terms D.4](https://www.anthropic.com/legal/commercial-terms) |
+| OpenAI API | Not allowed | Output may not be used to develop competing models; narrow exceptions do not cover this use. [Services agreement](https://openai.com/policies/services-agreement/) |
+| Google Gemini API | Not allowed | Service may not be used to develop competing models. [Terms](https://ai.google.dev/gemini-api/terms) |
+| DeepSeek API | **Allowed** | Outputs may be used for training other models, with distillation named. Effective 2026-04-29. [Terms](https://cdn.deepseek.com/policies/en-US/deepseek-open-platform-terms-of-service.html) |
+| Mistral API | Unknown | The only training limit found covers image outputs. Text outputs are not expressly permitted or barred. Effective 2026-09-25. [Terms](https://legal.mistral.ai/terms/commercial-terms-of-service) |
+| Kimi API | Not allowed | Bars developing models that may compete, without authorisation. Updated 2026-07-30. [Terms](https://platform.kimi.ai/docs/agreement/modeluse) |
+| Qwen Cloud (Alibaba Model Studio) | Not allowed | Bars using output to train or develop competing products. [Terms](https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-product-terms-of-service-v-3-8-0) |
+| Z.ai API | Not allowed | Bars using generated content to train or fine-tune external models. [Terms](https://docs.z.ai/legal-agreement/terms-of-use) |
+| OpenRouter | Unknown, per model | Each model's own terms apply. `enforce_distillable_text` exists and limits routing to models whose author enabled distillation. [Routing](https://openrouter.ai/docs/guides/routing/provider-selection), [terms](https://openrouter.ai/terms) |
+| Self-hosted | Unknown until confirmed | Depends on the model licence |
+
+- Qwen running on the user's own PC and Qwen Cloud are different routes. The Qwen4 35B A3B files are [Apache 2.0](https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/main/LICENSE).
+- Google requires paid Gemini service when an app is offered to users in the EEA, Switzerland or the UK. The connection screen should mention this.
+- No account sign-in is offered for any provider.
+
+## D7. Training route (documented, not tested)
+
+This laptop has no AMD graphics card, so nothing here has been run.
+
+- Unsloth says it supports the RX 6000 to 9000 series on Windows and Linux, and its installer sets up AMD's Windows PyTorch. [AMD guide](https://unsloth.ai/docs/get-started/install/amd)
+- The manual steps on that page are for Linux, and Unsloth's Windows page gives no AMD-specific steps. We need a route that can be pinned and repeated, not a "latest" installer script.
+- AMD lists the RX 9070 XT for PyTorch 2.9 on Windows with Python 3.12, but says the full ROCm stack is not yet supported on Windows. [AMD matrix](https://rocm.docs.amd.com/projects/radeon-ryzen/en/latest/docs/compatibility/compatibilityrad/windows/windows_compatibility.html)
+- Unsloth can train a LoRA on a GGUF file. It claims Qwen4 35B at `UD-Q4_K_XL` needs 8 GB of graphics memory with at least 32 GB RAM, by moving layers to RAM and disk. [GGUF training](https://unsloth.ai/docs/get-started/fine-tuning-llms-guide/gguf-training)
+- **Conflicting evidence on the same page:** its test table lists the RX 9060 XT 16 GB as "does not fit" for Qwen4 35B, even at the much smaller `UD-IQ1_S`. That card trained a 27B and a 26B model. The RX 9070 XT is not in the table. The only AMD Windows result listed is for the Radeon 8060S.
+- Songe, which does something similar, lists AMD training for Linux only. [README](https://github.com/sous-labs/songe)
+
+Judgement: a small model on your card looks likely. Qwen4 35B is possible but uncertain. WSL2 or Linux is the fallback, compared only if Windows fails.
+
+## D8. Songe is prior art only
+
+Apache 2.0. No code reused. If that changes, its licence and notices are added first.
+
+## D9. Provider connections (Stage 1)
+
+- **Two adapters.** Anthropic uses its official SDK. All others use one adapter for the OpenAI chat completions format, including Gemini's compatible endpoint.
+- **Only the key typed by the user is used.** The Anthropic SDK can otherwise find environment variables and sign-ins of other apps, so the key is passed explicitly and the other route is switched off.
+- **No account sign-in for any provider.** Only API keys.
+- **No automatic switch to another Claude model after a refusal.** Anthropic offers this. It is off because it would change the user's chosen model and blur which source influenced a task. The refusal is shown instead.
+- **A saved key is never sent to a new server.** Changing the address or provider requires entering the key again. It also resets the model list and training permissions.
+- **The training rule follows the address, not the label.** A "custom" connection to a known provider gets that provider's rule.
+- **Cost is an estimate, or "unknown".** Built-in prices are from 2026-12-27. DeepSeek's higher peak price is always used, so its estimate can be too high.
+- Google requires its paid service for apps offered to users in the EEA, Switzerland or the UK. The connection screen says so.
+
+## D10. Chat safety (Stage 1)
+
+- Keys are in a separate encrypted file, not in the database. Windows encryption protects them from other users, not from harmful software under the same account.
+- HTML from a model is shown as text. Remote images are not loaded, because loading one can leak information.
+- Previews run in an isolated frame without network, storage or access to the app.
+- PDFs are read inside the sandboxed window. Scans without text are refused with an explanation; there is no text recognition.
+- MCP tools always ask first. "Allow for this chat" ends when Zorqel closes, and is void if the server changes the tool's description. Only local programs and Streamable HTTP servers are supported. Servers that need a browser sign-in are not.
+- Deleted chats are also removed from the search index and overwritten in the database file.
+- Debugging switches (`RunAsNode`, `NODE_OPTIONS`, `--inspect`) are off in the released app.
+
+## D11. Brain with one model (Stage 2)
+
+**Permissions**
+
+- OpenCode is told to ask about every tool, and Zorqel's own tested code answers. If Zorqel is gone, nothing runs.
+- OpenCode's effective rules and plugins are read back before each folder is used. If company policy or a file in `C:\ProgramData\opencode` changed them, the task does not start.
+- Three modes: ask everything, edit freely, edit freely plus an exact command list. Deleting, reaching outside, installing, pushing, network use, system changes and reading secrets always ask, even for listed commands.
+- **Limit:** Zorqel recognises these from the text of a command. It cannot see what a script does, and commands are not sandboxed. The app says so.
+- OpenCode did not notice `echo x > C:\other\file`, so Zorqel checks paths in commands itself.
+- `.git` can never be edited with the edit tool. Secret files can never be read with the read tool, and searches skip them. OpenCode's own search did show `.env` contents. The search note is always the same, because "one match was hidden" would let a model guess a secret piece by piece.
+
+**Undo**
+
+- A change counts as the model's only if it happened while one of its tools ran. If the user saves a file during a long command, that change is counted as the model's. This cannot be told apart.
+- After a crash in the middle of a command, new changes are marked as uncertain and undo asks first.
+- Not covered: `node_modules`, `.git`, virtual environments and similar folders, links, files over 50 MB. Folders above 50,000 files or 2 GB are refused. The app lists what is left out.
+- A folder can have one open task. Its changes must be accepted or undone before the next task there.
+
+**Models and privacy**
+
+- Private network addresses count as local. Everything else is cloud and needs consent once per project, connection and server address.
+- Consent and local-only are checked again on every call.
+- A passing server problem is retried three times. OpenCode alone would retry forever.
+- Reasoning is sent back to the provider unchanged inside a tool loop. For Claude, reasoning from before the last user message is left out.
+- Commands get the user's normal environment, including any passwords stored in environment variables, as in any terminal.
+
+**Engine**
+
+- `opencode.exe` is installed with the app (the installer grew from 114 to 219 MB) and its checksum is verified before the first start. It downloads nothing: this was tested with the network blocked.
+- OpenCode keeps its own copy of task conversations in Zorqel's data folder. Deleting a task removes it there too.
+
+## D12. Reviewers, trouble and limits (Stage 3)
+
+**Reviewers**
+
+- A reviewer runs in Zorqel, not in OpenCode. Its code offers list, read, search and "hand in". A test also checks that this code imports nothing that can write or run.
+- They look after the plan, after 3 edits, after a failed command, and before a task with changes counts as finished. A task without changes gets no final review, to save cost.
+- The final review can send the main model back at most twice. If a blocking finding is still there, the user is asked to decide.
+- **A blocking finding must be proven.** The reviewer has to quote the file or real command output, and Zorqel looks for that quote. Without it the finding becomes a warning and does not pause anything. This is how evidence ranks above votes. The quote proves that the text exists, not that the conclusion is right, and the app says so.
+- A blocking finding holds the main model's next step. All steps are refused until the model has read why.
+- Other notes are added to the next tool result. They are stored, so the model sees the same conversation each time.
+- Each review is tied to the file versions it started with. If the main model edits the file meanwhile, the finding is dropped.
+
+**Help**
+
+- Three requests, counted from the user's last message, so a user who gives a hint does not get a blocked task. Two rounds: alone, then seeing the others' answers. With one reviewer there is only one round.
+- OpenCode does not ask permission for tools that plugins add. Ours ask themselves, with the documented `ctx.permission.assert`.
+
+**Trouble**
+
+- Running the same tests again after a change is not a loop. The same edit again and again is.
+- "No progress" needs a failing test or build. Without one there is nothing to measure.
+- With reviewers, trouble leads to a help request. Without them, the model gets one hint, and the second time the task stops with an explanation.
+- An unsupported claim goes back to the model once. If it stays, the user is told, and the final reviewers see it. No separate help request is made for it.
+- Checked claims: passing tests, file names, function names, and imports in JavaScript and TypeScript. Nothing else is checked, and the app does not say otherwise.
+
+**Limits**
+
+- Defaults: $0.50 per task and $5 per day. Models without a known price count against 200,000 and 1,000,000 tokens.
+- The highest possible cost is set aside before each call, and the reply length is capped to fit, so parallel calls cannot pass a limit together. Costs are estimates; the provider's bill decides.
+- Only Brain is covered, not Chat. Deleting a task does not reset the day.
+
+**Undo bugs from Stage 2, fixed here**
+
+- A file that a virus scanner locked for a moment during the first snapshot was left out of undo. Zorqel now tries again for about 1.6 seconds.
+- A cleanup could delete copies that a task starting at that moment had just stored. The two can no longer overlap.
+- If a copy cannot be stored, the task stops.
+
+## D13. Notes, eligibility and progress (Stage 4)
+
+**Who may teach**
+
+- One rule: the local main model itself, or a route marked Allowed. A local model with permission Unknown may be the main model, because the specification names "the local model itself". A second local model needs Allowed.
+- The rule is in the program and in the database. A trigger refuses an example from any task that breaks it, and a saved example cannot be changed. Export checks each example's own history again.
+- Permission is copied at the moment of each call. Later changes in Settings do not change old tasks.
+- Notes carry their sources. Using one copies them to the task, so editing or deleting the note hides nothing.
+- Teaching mode refuses other models before a call is made. It is chosen per task and cannot be changed later. It only appears when the user turns on collecting examples, which is off by default.
+- **Limits:** Zorqel cannot know who wrote code, `AGENTS.md` or text that was already there or that the user pastes.
+
+**What counts as verified**
+
+- Only recorded test and build runs count, not what a model or the user says. The last run of every test command must have passed, with exactly the final version of the changed files.
+- Runs that found no tests, or that could hide a failure (`|| true`, pipes), do not count unless the output shows passing tests.
+- If existing test files were changed, the result is not verified.
+
+**Notes**
+
+- Only from a fix where the same command failed before and passed after. The main model writes three short fields. A useless answer gives no note.
+- A note is given at the start of a task, or with the first failing command, when it shares at least two meaningful words. At most 3 notes and 2,000 characters per task.
+- A note is set aside when its fix was undone, its files are gone, or it was used in two failed tasks and no successful one. The user can turn it on again.
+
+**Examples**
+
+- Saved when the user accepts a verified Teaching task: the first message and the files before and after. Later messages and reviewers' advice are left out, because they can hold hints.
+- Secrets and personal data that are recognised are removed. If the new code itself holds some, nothing is saved.
+- Near copies are refused (80% of three-word groups in common), and one project can give at most 50.
+
+**Progress**
+
+- "Done alone" (independence rate) means verified, with a local main model, and no advice or finding of a reviewer reached it. It is divided by all tasks that were started. Notes may have helped.
+- Numbers are kept without any text when a task is deleted. Tasks from before 0.4 are not counted, because nothing recorded whether they were verified.
+
+**Fixed on the way:** the engine could ask for the next step before Zorqel had processed the last result, so notes sometimes came one step late. The endpoint now waits for it.
+
+Gemini prices are built in, from Google's price page on 2026-12-27.
+
+## D14. Requests after Stage 4 (0.5.0)
+
+**Tool approval in Chat.** The choice is now "Allow once" or "Always allow this tool". "Always" holds in every chat and after a restart, for exactly this tool: if its name, description, input or server changes, Zorqel asks again. It can be taken back in Settings, under Tools. This replaces "Allow for this chat" (D10).
+
+**Which models are shown.** Only models for conversations, without older versions and duplicates. The provider's own list decides where it says something (Mistral, OpenRouter). Otherwise rules on the names decide, plus the official deprecation pages of OpenAI, Anthropic and Google from 2026-12-27. New models appear by themselves. Models on a private address are never called old, and models the user typed in are never hidden. The user can always show or hide a model. OpenRouter models older than 9 months are left out.
+
+**Ready-made tool servers.** 17 free ones, off until the user turns them on. Zorqel does not include them: `npx`, `uvx` or a web address starts them, at a fixed version. Before the first start, Zorqel shows the command or address, the maker and any warning. They work in Chat, not in Brain.
+
+- All except GitHub were started with these commands on 2026-12-27. GitHub needs a token, so only its address was checked.
+- **Left out:** Pydantic's "run Python" server, because its makers retired it as unsafe. Desktop Commander, because it reports its installation. The SQLite server, because it is no longer maintained.
+- **Blender:** Blender's own server is not used, because its site refuses automatic downloads and it has no package. The community server is used, with its usage reports turned off.
+- Node.js 24 and uv are not included. Zorqel says when one is missing.
+
+## D15. First training proof (Stage 5)
+
+- `training/proof/` is a separate kit for the test PC. No training screens are built until it works.
+- It uses AMD's PyTorch 2.11.0 for ROCm 7.13 on gfx1201, which Unsloth's own Windows installer also picks, Unsloth 2026.12.16 and 85 packages with checksums. The installer script itself is not used, because it cannot be pinned.
+- It trains in 16 bits. AMD's guide says 4-bit loading (bitsandbytes) is not well supported on Windows, while Unsloth says it is. This matters for Qwen4 35B and is tested later.
+- Pass: the adapter loads in a new process and answers at least 6 of 8 made-up facts that the base model gets wrong.
+
+## D16. No training (2026-12-28)
+
+The owner dropped Stage 5 for good, because other programs already do this. Improvement comes from reviewers and project notes only. Since D26, `docs/SPEC.md` no longer contains it either. Removed in 0.6.0: Teaching mode, example collection, the training permissions (D6), the eligibility rules (D13) and `training/proof/` (D15). The upgrade deletes their data. The copy of the old database that every upgrade makes (`zorqel.db.before-v6`) still holds it.
+
+## D17. Note search and model facts (0.6.0)
+
+**Notes do not fill the context.** At the start of a task the model sees only how many notes there are of each kind, for example "tests (3), database (2)". It gets at most three fitting notes without asking (2,000 characters), and can look up more with the tool `search_notes`: up to 5 per search (3,000 characters) and 12 per task. The automatic part stays, because small models often forget to use a tool. A note is also found when its file or that file's test is named.
+
+**Prices and abilities.** Most providers do not report them. "Refresh models" on a cloud connection now also loads the public list of [models.dev](https://models.dev) (MIT licence), and only fills in what the provider does not say. Values the user typed stay.
+
+- Only the whole list is fetched, without a key or anything about the user, at most once an hour. Local servers never cause a request. If it fails, the model list still works.
+- For DeepSeek the higher price for busy hours is kept, so limits hold.
+- Some models cost more for very long requests. models.dev lists this, but Zorqel uses the basic price.
+
+## D18. Public release 0.1.0-beta
+
+- **Python tool.** Runs in [Monty](https://github.com/pydantic/monty) 1.7.0, a sandbox by Pydantic without files, network or other programs, through a small server of our own in `tools/`. It replaces the retired server that D14 left out. Limits: 10 seconds and 256 MB per call, no extra packages. Work on real Python projects belongs in Brain.
+- **Own names for models.** Shown everywhere, also in earlier chats. The provider still gets the real name.
+- **Provider terms** were read again on 2026-12-28 with project notes in mind: [PROVIDER_TERMS.md](PROVIDER_TERMS.md). None of the terms we read forbids them, and only DeepSeek's clearly allow such use. The documents say so, and that this is not legal advice.
+- **Screenshots** use a clean data folder and replies written by hand (`npm run screens`). The README says that they do not show what a model can do.
+- **GitHub checks** test, build and keep the installer with the run. They publish nothing. Actions are pinned to exact commits.
+- The repository and its history were searched for keys: only made-up test values were found.
+
+## D19. Own servers, permissions and measurements (0.1.0-beta)
+
+Asked for by the owner after trying the first build.
+
+- **What counts as cloud.** Before, every address outside a private network did, so the owner's own server behind an internet address got spending limits and cloud statistics. Now built-in providers are always cloud, and private addresses never are. For a custom server on the internet, the user says who runs it, because Zorqel cannot know. Without an answer it counts as cloud. Custom servers from before this change count as the user's own. The upgrade also corrects their old tasks.
+- **"Always allow" covers a whole tool server** instead of one tool (this replaces that part of D14). The price: if a server later changes what a tool does, Zorqel no longer notices. It asks again when the user changes the program, address or folder. Ready-made servers have fixed versions.
+- **In Brain, "Always allow" covers all changes to files, or all commands, of one project.** Risky steps still ask, as the specification demands. The list of exact commands stays as a narrower choice.
+- **Tool servers also work in Brain.** The engine knows one stand-in tool, `use_tool`. Zorqel's model endpoint shows the model the real tools instead and swaps the names, and Zorqel runs them itself. So the engine stays unmodified, and tools can change during a task. Online services are left out of local-only projects.
+- **Context limit.** Read from the running server: llama.cpp `/props`, LM Studio `/api/v1/models`, Ollama `/api/ps`, or `context_length` and `max_model_len` in the model list. The size a model was trained with is never shown as the limit.
+- **Speed.** Counted from the pieces that arrive, over the last 4 seconds, marked with ≈. The final value uses the server's own token count. Time spent waiting for the user is left out.
+
+## D20. Settings per model (0.1.0-beta)
+
+Asked for by the owner. Sources read on 2026-12-28: the model cards of [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) and [Gemma 4](https://ai.google.dev/gemma/docs/core/model_card_4), and the [llama.cpp server documentation](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md).
+
+- **One place.** The gateway adds the values as the last step before a request leaves, so they hold for Chat, Brain and OpenCode. A missing value is not sent. On own servers Zorqel also no longer sends its former output limit of up to 16,384 tokens.
+- **Reasoning.** Local servers get `chat_template_kwargs`. Qwen4's own code rejects some pairs of `enable_thinking` and `reasoning_effort`, so only one is sent. Gemma 4 has a switch and no levels.
+- **Presence penalty** was not on the owner's list. It was added because Qwen's values for work without thinking need it.
+- **Server info** asks with `autoload=false` and skips `/slots` when the model sleeps, because only `/props` is documented as not waking it. Prompts in `/slots` are not read.
+- **The user's prompt** goes to the main model only. Reviewers and planners have fixed jobs.
+- **After a lost connection.** A tool call reaches the engine only when the whole reply arrived, so asking the model again cannot repeat one. Steps that were running when work stopped are marked, and a second run always asks. In Chat, Retry goes on from the results of tools that ran.
+
+## D21. General lessons and resets (0.1.0-beta)
+
+- Both types are in one table. Without a project, a note is a general lesson.
+- **The check for private parts** looks for project names, paths, file names, addresses, code, secrets, and names that one of the projects defines. It is a filter and not a proof, so every general lesson also needs the user's approval, imported ones too.
+- **Failed tasks.** A note is set aside after at least two failures and more failures than successes. Turning it on again starts a new count.
+- **Resets** delete rows from the statistics and remember only the tasks' numbers, so that undoing or continuing a task does not bring them back. Spending has its own table, which is not touched.
+
+## D22. Step mode (0.1.0-beta)
+
+- Each step is a new OpenCode session. The old one is deleted.
+- **A step passes** only when its own command ran after the step began, passed, and no file changed since. The planner is told to choose a command that fails before the step. Zorqel does not check that part.
+- A model that takes over a step works under the same rules and permissions as the main model.
+- OpenCode asks again by itself when a reply is empty. Zorqel puts a short marker in place of a cut-off reply, so that it notices and can say what happened.
+
+## D23. Design review (0.1.0-beta)
+
+- **The lock is code** (`design.ts`) and is asked before permissions and again right before a step runs. During the review itself, the main model's turn has ended, so it cannot act at all.
+- **Commands:** nobody can tell from its text what a command changes. So only a short list of commands that show something may run, without redirects, variables or substitutions. Tests and builds wait, because they can write files.
+- **The reviewer's instruction** is the owner's text, unchanged. A finding without an example of the failure or without a test is sent back to the reviewer.
+- **Answers** come through a tool, so they can be checked one by one. "Fixed" counts only if the named section changed. "Disagree" needs an explanation. Whether it convinces is for the reviewer, and in the end for the user.
+- **A new blocking finding in round 2** gets an answer from the main model and then goes to the user, because no third round follows.
+- **Important change:** new or removed headings, six or more changed words, numbers, or words such as "not" and "must". Smaller corrections do not cost a new review.
+- Design reviews are on by default. The setting and the button next to the message box turn them off.
+- **Several steps in one reply** (found by the owner with a real model). When one permission is refused, OpenCode ends every other open question of the session. A task then failed with "Permission request not found". A refusal now waits until the other steps of the same reply are finished, and each refused step keeps its own reason. The same holds when the user denies one of several steps.
+- **Tools that only read**, such as "list directory", may run before the approval if a ready-made server marks them as reading only. Those servers have fixed versions. The same mark from other servers is not believed.
+
+## D24. Long thinking (0.1.0-beta)
+
+Found by the owner: a local model on a hard task was stopped after 20,000 tokens of thinking, again and again. OpenCode forgets the thinking of a stopped reply, so each time the model began from zero and ran into the same limit.
+
+- **The thinking is kept.** llama.cpp can end the thinking of a running reply (`reasoning_control` and `/v1/chat/completions/control`). Then the same reply goes on with everything in it. If that is not possible, or does not work within 30 seconds, the reply is stopped and Zorqel gives the thinking back with the next message. A long one is shortened in the middle to about a quarter of the free context. The same happens after the user stops a task or a connection breaks.
+- **Higher limits:** 60,000 tokens and 60 minutes instead of 20,000 and 10, and at most 60% of the free context. The upgrade raises the old standard values and keeps others.
+- **Going in circles is measured.** When the same 200 letters come back four times, the thinking ends early. That is a better sign of a stuck model than time.
+- **Reviewers** are asked only when it happens twice without any action in between. Long thinking alone is not a problem they can solve.
+- `reasoning_control` is documented by llama.cpp but was only tested against the fake server.
+
+## D25. What the live test with real providers showed (2026-12-28)
+
+The owner asked for a live test with their own server and keys.
+
+- **OpenAI uses the Responses interface now.** gpt-6-luna refuses tools together with reasoning in Chat Completions, and OpenAI's [model page](https://developers.openai.com/api/docs/models/gpt-6-luna) says so. `store` is off, so OpenAI keeps no copy for later calls, and the encrypted reasoning goes back and forth.
+- **Reviewers may write 40,000 tokens** instead of 16,000. DeepSeek needed more than 16,000 for thinking alone. When a reply is still cut off, the reviewer is asked once more with little thinking.
+- **Errors keep the provider's own words**, in the review and in a log of all calls in the task screen. Keys are removed. The log shows numbers and errors, no contents.
+- **Thinking in parts.** With llama.cpp, a stretch of thinking ends after 8,000 tokens and the same reply goes on. Tested on the owner's server (build 13710). Other servers have no such control, so there only the higher limit of D24 holds.
+- **The list of tools stays the same during a task.** It stands at the beginning of every request. When it changed, the local server had to read the whole conversation again, at about 250 tokens per second. The tools of the design review are therefore always listed and answer "nothing to do now" when they do not fit.
+- **No summary in the background.** OpenCode starts to write a summary 60,000 tokens before the context is full, next to the real work. On a local server with one slot, both requests read the whole conversation, push each other out of the memory, and the real work waited for minutes. `compaction.background` is off, so a summary is written only when it is needed.
+- **Signs of life.** A tunnel such as Cloudflare ends a request without any answer after about 100 seconds (error 524). Zorqel asks llama.cpp for `return_progress` and frequent pings, so the connection stays open while the server reads, and the screen shows how far it is.
+- **Edits that cannot work** no longer ask the user. When the text to replace is missing or not unique, the model gets that reason at once.
+- **Steps on the same file** are done one after the other by OpenCode. A refusal that waited for them (D23) could therefore wait forever. It now goes out after a short silence, and an edit that cannot work is simply left to fail.
+- **Doubles:** the same problem from two reviewers becomes one finding with both explanations. The limit was chosen with the 38 findings of this test.
+- **How long it took:** the reviewers found real mistakes in the design of a crash-safe queue, for example a job number that was used twice. Two rounds with three cloud reviewers cost about $0.12. With a local model at 50 to 60 tokens per second, answering 38 findings took well over an hour. For ordinary tasks one reviewer is enough.
+
+## D26. Rescue mode, and an updated specification (2026-12-28)
+
+Decided by the owner after using the reviewers.
+
+**Rescue mode replaces live reviews (D12) and the design review (D23).**
+
+- **Why:** the main model and the reviewers kept each other busy, and simple tasks did not get finished. A live test showed the same. A small counter module needed 26 minutes and two rounds of review until its design was approved, before any code. Almost the same task without reviewers took 30 to 116 seconds in nine runs, and every result passed separate checks.
+- **What replaces them:** Zorqel decides from its records that the model is stuck, asks one model once, and gives the main model one message in a fresh context. Tests decide, not the models.
+- **Working time, not clock time,** counts for "10 minutes without progress". A slow server must not look like a stuck model.
+- **"Finished without tests"** counts only when the task asks for tests or the project has some. Otherwise every question would look stuck.
+- **`report_stuck`** needs at least one recorded attempt, so that a small model does not give up at once.
+- **The final check** runs code that another model wrote. A temporary copy protects the project but not the PC, so the user sees and allows each test.
+- **Step mode stays,** off by default. Its failed steps go through Rescue mode.
+
+**The specification.** `docs/SPEC.md` is the only one. The owner approved updating it, because it still described dropped features next to newer decisions. The original is in git (commit `19594ce`). New rule: it changes only when the user approves that specific change and has seen the diff. The numbers of sections and stages in older decisions refer to the original.
+
+**Also added, because the owner had approved it earlier:** remote model servers that Zorqel cannot control, own servers count as local (D19), settings and system prompt per model (D20), general lessons and resets (D21), step mode (D22), thinking in parts and the log (D24, D25), permissions per project and tool server, own names for models and shorter lists. Removed: fine-tuning, Teaching mode and training permissions (D16).
+
+**Found while building it**
+
+- **Changes do not reset the count of failed fixes,** only better test results do. Otherwise three fixes could never be counted. A new version of a file resets the clock and the loop counters.
+- **A slow server:** the clock also needs about 200 tokens per minute before it counts. Pauses between pieces of a reply count for at most ten seconds.
+- **The pause waits for the running step,** and then ends the turn. A model call that the engine starts in that moment is held back, because its answer would be thrown away.
+- **"Finished" now needs tests** when the task asks for them or the project has some and code was changed. The model is told once, and the second time it counts as stuck. A question to the user is no such claim, and neither is it one when the user denied the test command.
+- **No tools means none:** the rescue model answers with a small JSON text. The request goes out a second time only when nothing of an answer arrived.
+- **The best version** is compared with the same command only, and a run that broke down is never "best". Files the user changed are not restored. The versions before a restore are kept, so it can be taken back.
+- **Without a rescue model** the main model gets one hint, and after that the user is asked.
+- **The final check** runs commands through OpenCode's own shell in a copy without `.git`, secrets and links, up to 1 GB. The project's own tests must pass there first. A test that cannot start proves nothing and is not used.
+
+## D27. A false alarm in the owner's first real test (2026-12-28)
+
+The owner gave the same hard task (a crash-safe database in Python) to two projects. In one of them Zorqel called the model stuck three times, although all 16 tests had passed before the first rescue. Two rescues and two hand overs followed, about 12 minutes and $0.25.
+
+- **Why:** Windows PowerShell 5.1 ends with exit code 1 when a program writes to the error stream and the command has `2>&1`. Python's unittest always writes there. Zorqel also compared commands letter by letter, so later runs in other words did not count. And the report held the old error, so the rescue model gave advice for problems that were already solved.
+- **Reading a result (`runs.ts`):** the exit code decides, with one exception. PowerShell's own error mark together with a complete summary and no failure counts as passed. An exit code that the model prints is read. A command that hides its result proves nothing, neither good nor bad.
+- **The same test in other words** has one name, without redirections, shortening pipes and options for more text.
+- **A second look:** before anybody is asked, Zorqel runs the failing test again itself when files changed since, or when the model says that it is finished. Only tests and builds that already ran in this task with permission, in the project folder, and without anything risky.
+- **No old errors** in a report or a fresh start: an error counts only for the files it was measured with.
+- **Looking at files is no test run.** `ls tests` or `python -c "import unittest..."` counted as one. That could even have made a task "verified".
+- **The tests now use PowerShell,** as the installed app does. Started from Git Bash, the engine took Bash, so this problem never showed.
+- **Not solved by this:** both databases passed their own tests and could still lose data. Tests that a model writes for its own code prove only what they test.
+
+## D28. Weak spots in everyday use (2026-12-28)
+
+The owner asked for improvements beyond the case of D27. Ten suspicions were written as tests first. Seven were real.
+
+- **A follow-up question** in a task with failing tests was treated as "finished without tests". Tests are now needed only when files changed since the message, or when the message asks for them. What tests said before stays true while nothing changes. "Do not run the tests" is respected.
+- **`2>&1` at the end of a command is removed** before it runs, because errors are shown anyway. So builds that write progress to the error stream no longer look like failures. A redirection into a file, or before a pipe, stays.
+- **Zorqel runs a test again itself** at the end when it only has to run once more. That saves a round of the slow model. It never does so when the user wants to be asked before every command. The second look of D27 follows the same rule now.
+- **A missing test tool** no longer hides that another test run passed.
+- **Notes** are about the last failure before the pass, with the change that solved it. Slips such as a missing import make no note.
+- **"Verified"** now says that tests show only what they check. The owner's three databases were all verified, and all three broke rules that their tests did not cover.
+- **Export:** a whole task can be saved as a text file, with secrets removed.
+- **The shell** is named in the instructions, because models lost turns with `&&` and `<<`, which Windows PowerShell does not know.
+- **Chat shows no tokens and no costs** of messages, also for cloud models. The owner asked for it. The context stays visible, and Brain keeps its costs because of the spending limits.
+
+## D29. Rescue mode and the final check with real models (2026-12-28)
+
+Tested with the owner's Qwen4 35B A3B and gpt-6-luna, five small tasks, on a separate copy of the app data. Everything together cost less than one cent.
+
+**It works:** a rescue by hand and one that started by itself, the second request with the failed advice, the question to the user after that, and a final check that found a real flaw, proved it in a copy and had it fixed.
+
+**Changed because of what was seen**
+
+- **Needless questions:** `for b in d:` in Python code was taken for drive D:, so Zorqel asked although "Always allow" was on.
+- **What the user says comes first:** after the final check the model was told to add the new test, although the task forbade new tests.
+- **The report** now includes files that the task names. Before, a report without a failing test left them out.
+- **"1 tests pass"** was said about a test that had failed. Python's "Ran 1 test" counts failed ones too.
+- **Waiting:** when a step still runs, the screen says that Zorqel waits for it.
+- **Tricks:** one task had two tests that contradict each other. The model returned a number that equals both, and the task was "verified". The instructions forbid that now and ask for a question to the user. This is an instruction, not a check: Zorqel cannot recognise every trick.
+- **Notes** need more in common with a task than the language and everyday words.
+
+## D30. Sandbox, step 1: proof (2026-12-29)
+
+Tested outside the app with MXC 1.3.0 (Microsoft's signed npm package) on Windows 11 Pro 26H2, build 26300.10251, and Electron 45.8.2. Nothing is built into Zorqel yet.
+
+- **Works:** the support check, commands (about 0.1 s to start), Python, Node, PowerShell, project environments, pip and npm, unittest, pytest and node:test, compiling and using a Windows app, and an OpenGL game with the graphics card, sound and keys sent by a script.
+- **Blocked:** reading Documents, the user folder, other projects and Zorqel's keys, key protection file and database, also through `..`, links and child processes. Writing anywhere outside. Internet, home network, WMI, Explorer, scheduled tasks, other processes, the clipboard, autostart.
+- **A helper process** (Electron `utilityProcess`) is the place for MXC. The SDK also works in the main process, but MXC has no limits for memory and processes on Windows. Zorqel puts the helper into a Windows job object, and everything it starts inherits the limits. Tested with 500 MB and 12 processes.
+- **Rules learnt:** UI must be allowed (`ui.disable: false`), or Node, PowerShell and OpenSSL do not start. The project's `.git` must be read-only and not "denied", because a denied folder could still be renamed. `enumeratePaths` is recursive and shows the names of private files, so it is not used. Node gets `--preserve-symlinks` instead when a project lies in the user folder. The temporary folder that Windows sets does not exist, so TEMP has to be set inside.
+- **Websites:** allowing localhost (`hostLoopback`) also opens every other program on this PC to the sandbox, and a deny rule does not stop that. So the network stays off, and a relay inside passes the bytes through the program's input and output.
+- **Package sites:** a filter on 127.0.0.1 allows sites by name. While it is on, names can still be looked up, which could carry small amounts of data out.
+- **Size:** about 13 MB on disk and 4 MB in the installer.
+- **Telemetry.** Official MXC builds send diagnostic events to Microsoft (start, end, kind of error, exit code, duration) that no setting turns off. Microsoft documents building without them. The owner decided on 2026-12-29: the official, signed build, and Zorqel tells its users.
+
+## D31. Sandbox, step 2: built into Brain (2026-12-29)
+
+- **Zorqel runs every command itself.** The engine's own command tool is refused for good, and formatters and language servers are off, because they would start programs outside. Zorqel's tool is called `command` inside the engine, since the engine hides every tool whose name is refused. The model still sees `shell`. When Zorqel has run the command, the engine only gets the result, the same way as for tool servers (D11).
+- **One helper process for each program**, with its own Windows job: memory, number of processes, and everything ends with the helper. After a crash of Zorqel no JavaScript runs in the helper any more, so Windows ends it (`RegisterWaitForSingleObject` on the parent). The old crash test found this.
+- **Never outside by itself.** Without a sandbox, or when it fails, Zorqel asks for each command and says why. "Always allow" does not cover this. What Zorqel runs by itself, such as repeating a test, does not run at all then. The button "Run outside sandbox" opens a question of Windows itself, which no page and no model can answer.
+- **Changed behaviour:** file tools that reach outside the project were a question before. With the sandbox they are refused, because a command cannot do it either. Without the sandbox it is still a question.
+- **Internet:** the model names sites in the `internet` field and the user is asked each time. Package sites open only for commands that get packages. The filter looks a name up once and refuses addresses of the home network.
+- **Preview:** the website keeps its normal address. A proxy with a random password on 127.0.0.1 leads it through the relay into the sandbox. Other sites are refused until the user allows them for this run. The page has a session of its own, without access to Zorqel.
+- **Ports** are read by the helper outside, because Windows does not tell a sandboxed program. **Window programs:** the relay waits for them, because PowerShell does not.
+- **Reset** removes Zorqel's folder for the project, `node_modules` next to a `package.json`, and the known parts of Python environments. Nothing that is in git, nothing through links, and own files in such a folder stay.
+- **The support check** uses the library that is shipped anyway. The one in the SDK's documentation needs another 13 MB program. The older kind of MXC sandbox, which changes file permissions, is not used.
+- **Costs:** about 0.4 s more for each command (0.75 s instead of 0.37 s) and 2.8 MB more in the installer.
+- **Limits that are known:** names can be looked up while package sites are open. Links cannot be created inside, so pnpm and npm workspaces may not work. Tool servers run outside the sandbox, as before. A `.git` that a program makes in a subfolder is not protected. A program that needs the internet while it runs has to run outside.
+
+## D32. The sandbox is Zorqel's own test room (2026-12-29)
+
+The owner tested D31 and corrected the idea: the sandbox is no option and no place where the user runs things. It is where Zorqel tests its work. This replaces the parts of D31 about Run, Preview, Reset, labels and "Run outside sandbox". Nothing runs outside any more, also not after a question. Without a sandbox the model can only write files.
+
+- **The visual test:** `start_test`, `use_test` and `finish_test`. Work that is meant to be seen does not count as finished before it was tried out with the present files. Zorqel asks the model twice, and then says openly that nobody tried it. "Not met" and problems that Zorqel measured itself go back to the model, with the limits of Rescue mode. A point without proof counts as not checked.
+- **Unseen programs:** `zorqel-guard.exe` runs outside, next to the helper, because Windows lets no sandboxed program watch windows or change volumes. It makes the windows of the tested program fully transparent, gives the keyboard back to the window the user had, and mutes the program. Tried and dropped: windows far outside the screen (Windows freezes their pictures), a desktop of its own (refused in the sandbox), disabled windows (still became active). `Stage.cs` in the sandbox takes the pictures and sends keys and clicks, only to windows of the test.
+- **Websites** open in a browser window that is never shown, with a session of its own for each test.
+- **Pictures** follow a tool result as a message of their own, because not every provider takes them inside. The beginning of a conversation never changes, so a local server does not read it again. At most 30 for each task, 1024 pixels wide.
+- **Who looks:** the main model, or a model chosen in Settings, or nobody, and then Zorqel says so.
+- **Files from the internet:** `get_file` and `find_pictures`. Zorqel downloads, checks what the file really is, and writes source and licence into `SOURCES.md`. Commands like curl and Invoke-WebRequest often fail in the sandbox, so this is also more reliable. Wikimedia's search was overloaded during the work, so pictures are also found by their category.
+- **Alternatives to MXC,** which the owner offered: Windows Sandbox and virtual machines show a window of their own or need gigabytes, administrator rights and Windows Pro. Docker and WSL cannot run Windows programs with a window. Playwright knows only websites.
+- **Known limits:** games that read the keyboard directly from the hardware (raw input, DirectInput) or need a controller may not react to the keys of the test. Full screen games were not tested. A window that takes the keyboard gives it back after some hundredths of a second.
+
+## D33. The user decides, and a refusal is an order (2026-12-29)
+
+The owner's tasks Test1 and Test2 with a local model showed three faults of Zorqel, read from the records:
+
+- **It never asked.** "Create the snake game" became a web page, because the model preferred that. Now a new task starts with one short call that looks for choices that belong to the user, with alternatives and a recommendation. In an empty project without a named technology Zorqel asks by itself when the model does not. Repairs, tests and follow-ups are left out. The model can also ask during the work (`ask_user`). Answers are kept with the task and are part of every later prompt and report.
+- **A refusal was one message among many.** The user denied headless Chrome with "Use only the tools you have", and the model started Chrome again three times through `start_test`. Now a refused program is refused in every form for the rest of the run, without asking the user again, and all browsers count as one. The reason is an order: the model hears it again with the next results, and must say before the end how it followed it.
+- **The tested game went on while the model was thinking.** The snake was dead before each next key, the model took this for a fault of the test and spent five minutes on ways around it. Now the program stands still between two calls: web pages get a clock that Zorqel can stop (`clock.ts`), and programs with a window are suspended by the guard. Sound and web workers of a page are not stopped.
+- Also: `resize` for narrow screens, which the model had tried to reach through Chrome. A finished visual test counts as a test in the summary. New test files and notes do not make a visual test out of date. "Always allow" for web sites holds for the project and can be taken back in its settings. The window no longer scrolls into an empty area.
+
+## D34. Faults from the second round of the owner's tests (2026-12-29)
+
+- **Always allow and open questions.** A model asks for several pictures in one reply, so several questions are open before the first answer. An answer for a web site now also settles the open ones about the same sites, "Allow" for this task and "Always allow" for the project.
+- **Tests that were not recognised.** `test_snake.py` was no test, because an underscore counts as a letter. Now the name is read with parts, and a program that prints results line by line (PASS, FAIL) is a test run whatever it is called. Showing a file with old results is none. Settings before a test, such as `$env:X='1';`, do not hide its result.
+- **Tests nobody asked for.** The questions and answers of D33 were read as the user's words, and one of them said "test sandbox". Only what the user wrote counts now.
+- **No endless asking.** After two requests without a recognised test, Zorqel says that it does not know, and ends the task as not verified.
+- **Clicks** landed where the user's real mouse was in programs that use SDL, such as Pygame. Moving and clicking now arrive together.
+- **A program that stood still** counted as hung for some moments afterwards. Zorqel waits until it has caught up.
+- **A folder named "Microsoft"** appeared in projects. PowerShell made it for its cache, because Windows knows no user folder in the sandbox. The cache now has its own place outside the project.
+
+## D35. Sandbox, step 3: first-run setup (2026-12-29)
+
+- **One notice, then silence.** Microsoft's sandbox reports to Microsoft that it ran, so it does not run at all before the user has read that once, also not for the check. After it a real test runs at every start, in half a second. The user sees the setup page only when something is missing. It also says when Windows or Zorqel changed since the last good test.
+- **The real test decides,** not the version number. The number is only used to explain what is missing: Windows 11 24H2 or 25H2 with revision 9278, 26H2 with 9550, 26H1 with 2804 (Microsoft's documentation).
+- **One-time setup** is not needed for this kind of MXC sandbox, and no administrator rights. The page says so.
+- **Tools when they are needed.** Before a command with Python, Node or Git runs on a PC without it, Zorqel offers the official version with source, size and what happens. Python comes complete from python.org (3.13.17, 31 MB), because the smaller package from nuget.org has no tkinter. Node.js 26.15.1 LTS comes from nodejs.org (41 MB), Git 2.56.1.2 from Git for Windows (53 MB). Sizes and SHA-256 are fixed in `toolbox.ts`, and nothing is unpacked before both fit. A lost connection goes on where it stopped. They live in `data/tools`, without a change to PATH. What the user installed comes first.
+- **tkinter** did not work in the sandbox when Python lies in the user folder, because Tcl looks at every parent folder. `TCL_LIBRARY` and `TK_LIBRARY` with the long form of the path solve it, and the user folder stays closed.
+- **The report** holds states and versions. Paths outside of Windows, the user's name and keys are removed.
+- **Uninstalling** always removes Zorqel's test files. It asks about the tools, because a `.venv` made with them stops working, and about chats and keys. Zorqel changes no features of Windows, so there is nothing to turn back. The lines were rehearsed on a made-up folder with every combination of answers.
+- **Not tested:** a PC without the needed updates, Windows Home, and a clean Windows. That belongs to step 5.
+
+## D36. Sandbox, step 4: the clean test (2026-12-29)
+
+- **What it is.** The button "Clean test" in Brain starts a finished program (.exe), an installer (.msi or .exe) or a page on a new Windows, in Windows Sandbox. It is a check for the user at the end, and no model uses it.
+- **In and out.** The folder of the program is copied, without packages of the development, `.git`, links and files that usually hold keys. It is shared read-only. A second folder leads out, for the result and up to six pictures. The network, clipboard, microphone, camera and printers are off. What comes out was written by a program under test, so sizes, form, links and pictures are checked before anything is used.
+- **The script inside** (`clean/guest.ts`) starts the program, notes windows, exit code, new programs and errors that Windows wrote down, takes pictures, and shuts the clean Windows down. It is tested for real, but in Zorqel's own sandbox and without its pictures.
+- **Only one at a time.** Windows allows one Windows Sandbox. One that was open before is never closed. Zorqel ends only what it started, first by a shutdown from inside, then with `wsb stop`, then by process number.
+- **Turning it on** happens only after the button, with Microsoft's own tool (`dism`) and the question of Windows. Zorqel itself never gets administrator rights and never restarts the PC. The program that should be tested is remembered, and after a real restart (the start time of Windows moved by more than a minute) Zorqel offers to continue. The uninstaller offers to turn the feature off again, only when Zorqel turned it on.
+- **Windows Home** does not have the feature, so the button is not there.
+- **Not tested: a real run in Windows Sandbox.** It is turned off on the owner's PC, and turning it on needs administrator rights and a restart. Until then nobody knows how long the start takes there, whether the new version from the Store behaves like the old one, and whether the pictures come out right.
+
+## D37. Sandbox, step 5: final tests (2026-12-29)
+
+- **Escape tests** (`tests/escape.test.ts`, one more in `tests/e2e/sandbox.e2e.ts` through the whole app). Each attack also runs without the sandbox on made-up files and must work there, otherwise "blocked" could mean that the attack is broken. It was: one of the first 15 was. The exceptions are scheduled tasks, services, registry and start-up folder, which would change the PC. For simulated keys a listener outside decides, because Windows reports success also for keys it throws away.
+- **Found: a program in the sandbox can copy the screen** with BitBlt. MXC has no setting against it. A desktop of its own, made by the helper, does stop it, but MXC starts programs on the normal desktop, and a program that was moved can go back with one line. So it would help against accidents and not against an attack. Not built, written into README, SECURITY and PRIVACY. Never copy from a window's or the screen's device context in `Stage.cs`: for windows that are not composed, it returns what the user has open behind them.
+- **Found with the owner's model: clicks did nothing in tkinter programs.** tkinter asks Windows whether the button is held and which window lies under it. Zorqel now shares the input state with the program for the click, and for the release moves the unseen window far off screen, where it can be found. Measured: 14 of 14 for a list and a button.
+- **Found: lists that fold out were not hidden,** because tkinter sets the look of such windows again after they appear. The guard now looks at all windows of the test every 15 ms. A flash of a few hundredths of a second is possible.
+- **Lists, menus and messages are in the picture.** Windows does not print the lists of tkinter, so the picture says that a list is open and which keys choose.
+- **On websites, Zorqel says what a click met** and lists buttons and fields with their place. The model had taken a miss for a broken button and wanted to install another test tool.
+- **The human language.** The model asked an English user in Dutch and German, and the program then spoke it too. The rule now stands last in the questions, and in the rules for the work.
+- **Three small projects** with Qwen4 35B A3B, one try each with the final version, one sentence as the task: website 1.1 minutes, 5 of 5 points met. Unit converter with tkinter 1.8 minutes, 4 of 4 met, 19 tests. Breakout 2.2 minutes, 5 of 5 met, 8 tests. Tests and the converter ran in the sandbox. Website and game are pages, which open in the unseen browser. The test found a real mistake in the game, which the model then fixed. Before the fixes, the website was stopped after 5.8 minutes without a result. Three tasks are no measurement of how good a model is.
+- **The installed app:** the installer was unpacked into a folder of its own and is identical to the build that the window tests use. It was not run as an installer, because that would have replaced the owner's Zorqel.
+- **Not done: a new Windows.** The steps are in `docs/CLEAN_WINDOWS.md`.
+
+## D38. A desktop of its own, and the number 0.1.0-beta (2026-12-29)
+
+- **Programs in the sandbox run on a desktop of their own.** The helper makes it, outside, with a random name. The first program inside, `Desk.cs`, starts the real one there, because MXC can only start programs on the user's desktop. There, the screen cannot be copied and no window of the user is found. If the desktop cannot be made, nothing runs.
+- **It is no lock.** A program can start another one on the normal desktop again. MXC has no setting against that, and the rights of the user's desktop are not changed for it. The guard stays on the normal desktop, so a window that goes back there is still hidden. README, SECURITY and PRIVACY say this.
+- **Windows of a test are no longer made transparent.** They are not on the user's desktop at all. So lists that fold out are drawn now, which corrects D37.
+- **Compared on both desktops:** tkinter, pygame and OpenGL look the same. WPF shows an empty picture on both, unless the program draws without the graphics card. Zorqel tells the model that.
+- **The number.** The owner decided that the first public version is 0.1.0-beta.
+- **GitHub's machines** may not have the sandbox. The check asks first, and says openly when tests that need it did not run.
+- **Licences.** OpenCode's download for Windows has no list of the packages inside it. So Zorqel adds OpenCode's own list from the source of the same version, and the licences of Bun and ripgrep. Update them together with OpenCode.

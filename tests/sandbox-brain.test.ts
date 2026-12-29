@@ -1,0 +1,89 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { RULES } from '../src/main/brain/opencode'
+import { decide } from '../src/main/brain/policy'
+import type { SandboxStatus } from '../src/shared/types'
+import { brainKit, read, say, shell, write } from './brain-kit'
+
+let k: Awaited<ReturnType<typeof brainKit>>
+beforeAll(async () => { k = await brainKit('boxed') })
+afterEach(async (ctx) => { await k.after(ctx.task.result?.state === 'fail', ctx.task.name) })
+afterAll(() => k.close())
+
+const start = (projectId: string) => k.brain.start({ projectId, modelRef: k.main, text: 'Do it.' }).id
+const waiting = async (id: string) => { await k.app.waitFor(() => k.tools(id).some((t) => t.ask) || !['running', 'waiting'].includes(k.task(id).state), 30_000); return k.tools(id).find((t) => t.ask)! }
+/** Pretends that the sandbox is not available, or fails when it is used. */
+async function without(change: { off?: string; fails?: string }, work: () => Promise<void>) {
+  const { check, start: begin } = k.kit.box, state: SandboxStatus = { state: 'off', reason: change.off ?? '' }
+  if (change.off) { k.kit.box.check = async () => state; Object.defineProperty(k.kit.box, 'status', { get: () => state, configurable: true }) }
+  if (change.fails) k.kit.box.start = async () => { throw new Error(change.fails) }
+  try { await work() } finally { k.kit.box.check = check; k.kit.box.start = begin; delete (k.kit.box as any).status }
+}
+
+describe('commands of the model', () => {
+  it('run in the sandbox, and a blocked one says why', async () => {
+    const p = k.project({ 'a.txt': 'x' }), outside = path.join(path.dirname(p.folder), 'planted.txt')
+    k.plays(shell(`Set-Content '${outside}' x`), shell('Set-Content b.txt fine'), say('Done.'))
+    // "always" does not cover a command that names a path outside.
+    const id = start(p.id), t = await waiting(id)
+    expect(t.ask!.reasons.join()).toContain('outside the project folder')
+    k.brain.reply({ id: t.ask!.id, decision: 'once' })
+    await k.ended(id)
+    expect([existsSync(outside), p.has('b.txt')]).toEqual([false, true])
+    expect(k.tools(id)[0]).toMatchObject({ status: 'failed', output: expect.stringContaining('The sandbox allows writing only in the project folder') })
+    expect(JSON.stringify(k.toMain().at(-1).messages)).toContain('The sandbox allows writing only')
+  })
+
+  it('have no internet, and a web site needs a yes each time', async () => {
+    const p = k.project({}), net = 'python -c "import socket; socket.create_connection((\'example.com\', 443), 5)"'
+    k.plays(shell(net), { tool: 'shell', args: { command: 'echo reached', internet: ['https://Example.com/x'] } }, { tool: 'shell', args: { command: 'echo no', internet: ['192.168.1.1'] } }, say('Done.'))
+    const id = start(p.id), t = await waiting(id)
+    expect(k.tools(id)[0]!.output).toContain('There is no internet in the sandbox')
+    expect(t).toMatchObject({ target: 'echo reached', ask: { reasons: ['It wants to reach these web sites: example.com.'] } })
+    expect(t.ask!.always).toBeUndefined()
+    k.brain.reply({ id: t.ask!.id, decision: 'once' })
+    await k.ended(id)
+    expect(k.tools(id).map((x) => x.status)).toEqual(['failed', 'done', 'denied'])
+  })
+
+  it('do not run at all when the sandbox fails', async () => {
+    const p = k.project({})
+    await without({ fails: 'Broken for this test.' }, async () => {
+      k.plays(shell('Set-Content one.txt x'), say('Done.'))
+      const id = start(p.id)
+      await k.ended(id)
+      expect([p.has('one.txt'), k.tools(id)[0]!.status, k.tools(id)[0]!.ask]).toEqual([false, 'failed', undefined])
+      expect(k.tools(id)[0]!.output).toContain('Broken for this test.')
+    })
+  })
+
+  it('do not run without a sandbox, also with "always", and the user is told once', async () => {
+    const p = k.project({})
+    await without({ off: 'Windows is too old.' }, async () => {
+      k.plays(shell('Set-Content one.txt x'), write('b.txt', 'fine'), say('Done.'))
+      const id = start(p.id)
+      await k.ended(id)
+      expect([p.has('one.txt'), p.has('b.txt'), k.tools(id)[0]!.status]).toEqual([false, true, 'denied'])
+      expect(k.notes(id).filter((n) => n.includes('Windows is too old.'))).toHaveLength(1)
+    })
+  })
+})
+
+it('file tools of the engine follow the same folder limits', async () => {
+  const p = k.project({ 'a.txt': 'x' }), up = path.dirname(p.folder), secret = path.join(up, 'secret.txt')
+  writeFileSync(secret, 'OUTSIDEMARK')
+  k.plays(read(secret), write(path.join(up, 'new.txt'), 'x'), write('.git/hooks/pre-commit', 'x'), { tool: 'glob', args: { pattern: '*.txt', path: up } }, { tool: 'grep', args: { pattern: 'OUTSIDE', path: up } }, write('ok.txt', 'x'), say('Done.'))
+  const id = start(p.id)
+  await k.ended(id)
+  expect(k.tools(id).map((t) => t.status)).toEqual(['denied', 'denied', 'denied', 'denied', 'denied', 'done'])
+  expect(k.tools(id)[0]!.output).toContain('allows only the project folder')
+  expect([existsSync(path.join(up, 'new.txt')), p.has('.git/hooks/pre-commit'), readFileSync(secret, 'utf8')]).toEqual([false, false, 'OUTSIDEMARK'])
+  expect(JSON.stringify(k.toMain())).not.toContain('OUTSIDEMARK')
+})
+
+it('the engine can never use its own command tool', () => {
+  const effect = (action: string) => RULES.findLast((r) => r.action === action || r.action === '*')!.effect
+  expect([effect('shell'), effect('command'), effect('task'), effect('webfetch')]).toEqual(['deny', 'ask', 'deny', 'deny'])
+  expect(decide({ action: 'engine_shell', resources: [], tool: 'engine_shell', input: { command: 'x' }, files: null, outside: false }, '.', { edits: 'always', shell: 'always', commands: ['x'] }, true).effect).toBe('deny')
+})

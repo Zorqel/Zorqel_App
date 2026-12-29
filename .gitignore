@@ -1,0 +1,15 @@
+node_modules/
+out/
+dist/
+release/
+test-results/
+src/renderer/public/cmaps/
+*.log
+*.sqlite*
+*.gguf
+*.safetensors
+.env
+.env.*
+!.env.example
+vendor/
+__pycache__/

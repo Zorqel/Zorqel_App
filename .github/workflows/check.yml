@@ -1,0 +1,49 @@
+name: Check
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: '${{ github.workflow }}-${{ github.ref }}', cancel-in-progress: true }
+
+jobs:
+  test-and-build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      # Actions are pinned to exact commits, so a changed tag cannot run other code here.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26.13.1, cache: npm }
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with: { version: 0.13.10 }
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: vendor/opencode, key: "opencode-${{ hashFiles('scripts/opencode.mjs') }}" }
+      - run: npm ci
+      - run: npm run engine
+      - run: npm run sandbox
+      - run: npm run build
+      # The sandbox needs Windows 11 or a server with the same parts. Without it, the tests that need it cannot run here.
+      - { id: box, name: Is the sandbox available, run: node scripts/can-sandbox.mjs }
+      - { name: All tests, if: steps.box.outputs.ready == 'true', run: npm test }
+      - { name: All window tests, if: steps.box.outputs.ready == 'true', run: npm run test:app }
+      - name: Tests without the sandbox
+        if: steps.box.outputs.ready != 'true'
+        shell: pwsh
+        run: |
+          Write-Output "::warning::This machine has no sandbox, so the tests that need it did not run. Run them on Windows 11 before a release."
+          $files = Get-ChildItem tests\*.test.ts | Where-Object { -not (Select-String -Path $_ -Pattern "brain-kit|'./box'|sandbox/launch" -Quiet) } | ForEach-Object { "tests/$($_.Name)" }
+          npx vitest run @files
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npx playwright test app.e2e.ts
+      - run: npx electron-builder --win
+      - name: Test the packaged app
+        run: ${{ steps.box.outputs.ready == 'true' && 'npm run test:app' || 'npx playwright test app.e2e.ts' }}
+        env: { ZORQEL_EXE: '${{ github.workspace }}\release\win-unpacked\Zorqel.exe' }
+      - name: Write the checksum
+        shell: pwsh
+        run: Get-ChildItem release\*.exe | Get-FileHash | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path -Leaf $_.Path)" } | Tee-Object release\SHA256.txt
+      # This only keeps the files with the run. Nothing is published.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: installer, path: "release/*.exe\nrelease/SHA256.txt", retention-days: 14, if-no-files-found: error }

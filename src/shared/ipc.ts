@@ -1,0 +1,265 @@
+import { z } from 'zod'
+import type { ServerInfo } from './setup'
+import { PROVIDER_TYPES } from './types'
+import type { AttachmentInfo, BrainProject, Chat, CleanInfo, Connection, FileDiff, McpPreset, McpServer, Message, Model, Panel, Progress, Project, ProjectNote, ResetPreview, SandboxStatus, SearchHit, Settings, SetupState, StartCheck, Step, Task, TestResult, UndoResult } from './types'
+
+const id = z.string().min(1).max(100)
+const text = z.string().max(4_000_000)
+const name = z.string().trim().min(1).max(200)
+const scope = id
+const url = z.string().trim().max(2000)
+const tri = z.enum(['yes', 'no', 'unknown'])
+const price = z.number().min(0).max(100_000).nullable()
+const seconds = z.number().int().min(5).max(7200).nullable()
+const secrets = z.record(z.string().min(1).max(200), z.string().max(20_000))
+
+const between = (min: number, max: number) => z.number().min(min).max(max).nullable()
+const whole = (min: number, max: number) => z.number().int().min(min).max(max).nullable()
+const setup = z.object({
+  temperature: between(0, 5), topP: between(0, 1), topK: whole(0, 10_000), minP: between(0, 1), presence: between(-2, 2), reasoning: z.string().regex(/^[a-z]{1,20}$/).nullable(), preserve: z.boolean().nullable(),
+  maxTokens: whole(1, 1e7), contextLimit: whole(1024, 1e8), prompt: z.object({ text: z.string().max(100_000), on: z.boolean(), chat: z.boolean(), brain: z.boolean() })
+})
+
+/** Every message the interface may send. Anything that does not match is rejected in the main process. */
+const taskType = z.enum(['fix', 'feature', 'refactor', 'tests', 'docs', 'other'])
+
+const period = z.enum(['today', 'week', 'all'])
+const tag = z.array(z.string().trim().max(30)).max(6), tags = z.object({ languages: tag, frameworks: tag, systems: tag })
+
+export const schemas = {
+  'connections.list': z.void(),
+  'connections.save': z.object({
+    id: id.optional(), name, type: z.enum(PROVIDER_TYPES), baseUrl: url,
+    /** For a custom server with an internet address: does the user run it? */
+    own: z.boolean().optional(),
+    /** undefined keeps the saved key, empty removes it. */
+    apiKey: z.string().max(20_000).optional(),
+    vpn: z.boolean().optional(), firstSeconds: seconds.optional(), idleSeconds: seconds.optional()
+  }),
+  'connections.test': id,
+  'connections.remove': id,
+  'connections.refreshModels': id,
+  'models.list': z.void(),
+  'models.add': z.object({ connectionId: id, modelId: name }),
+  'models.update': z.object({ id, tools: tri, images: tri, reasoning: tri, contextSize: z.number().int().positive().max(1e9).nullable(), priceIn: price, priceOut: price }),
+  'models.check': id,
+  'models.remove': id,
+  'models.setup': z.object({ id, setup }),
+  'models.server': id,
+  'models.tokens': z.object({ id, text: z.string().max(200_000) }),
+  'chats.list': z.void(),
+  'chats.create': z.object({ projectId: id.nullable(), modelRef: id.nullable(), adopt: z.boolean().optional() }),
+  'chats.update': z.object({ id, title: name.optional(), pinned: z.boolean().optional(), modelRef: id.optional(), projectId: id.nullable().optional() }),
+  'chats.remove': id,
+  'chats.messages': id,
+  'chats.search': z.string().max(500),
+  'chats.export': id,
+  'chats.send': z.object({ chatId: id, text, attachmentIds: z.array(id).max(20), modelRef: id }),
+  'chats.retry': z.object({ messageId: id, modelRef: id }),
+  'chats.edit': z.object({ messageId: id, text, modelRef: id }),
+  'chats.selectVersion': id,
+  'chats.stop': id,
+  'attachments.add': z.object({ name, mime: z.string().max(200), kind: z.enum(['text', 'pdf', 'image']), text: text.nullable(), data: z.instanceof(Uint8Array).nullable() }),
+  'attachments.data': id,
+  'projects.list': z.void(),
+  'projects.save': z.object({ id: id.optional(), name, instructions: z.string().max(200_000) }),
+  'projects.remove': id,
+  'projects.addFile': z.object({ projectId: id, name, text }),
+  'projects.removeFile': id,
+  'mcp.list': z.void(),
+  'mcp.save': z.object({
+    id: id.optional(), name, transport: z.enum(['stdio', 'http']), command: z.string().trim().max(2000),
+    args: z.array(z.string().max(4000)).max(100), url, secrets: secrets.optional()
+  }),
+  'mcp.setEnabled': z.object({ id, enabled: z.boolean() }),
+  'mcp.remove': id,
+  'mcp.presets': z.void(),
+  'mcp.usePreset': z.object({ presetId: z.string().min(1).max(40), enabled: z.boolean(), option: z.string().trim().min(1).max(2000).optional() }),
+  /** group: the id of a tool server, or "edits" or "shell" for a project. scope: a chat, a task, or one that has no id yet. */
+  'tools.permit': z.object({ group: z.union([id, z.enum(['edits', 'shell'])]), mode: z.enum(['ask', 'here', 'always']), scope, projectId: id.optional() }),
+  'tools.here': scope,
+  'models.context': id,
+  'models.show': z.object({ id, show: z.boolean().nullable() }),
+  'models.rename': z.object({ id, alias: z.string().trim().min(1).max(60).nullable() }),
+  'approvals.reply': z.object({ id, decision: z.enum(['once', 'always', 'deny']) }),
+  'settings.get': z.void(),
+  'settings.set': z.object({ theme: z.enum(['system', 'light', 'dark']), defaultModel: id.nullable(), enterSends: z.boolean(), brain: z.object({
+    taskUsd: z.number().min(0).max(10_000), dayUsd: z.number().min(0).max(10_000), taskTokens: z.number().int().min(0).max(1e9), dayTokens: z.number().int().min(0).max(1e9),
+    sameCalls: z.number().int().min(2).max(50), sameErrors: z.number().int().min(2).max(50), fixAttempts: z.number().int().min(1).max(50), idleMinutes: z.number().min(0.5).max(600), unfinished: z.number().int().min(1).max(20), thinkingTokens: z.number().int().min(500).max(1e6), thinkingPart: z.number().int().min(500).max(1e6), thinkingMinutes: z.number().min(0.5).max(240),
+    rescues: z.number().int().min(0).max(50), rescueAuto: z.boolean(), finalCheck: z.boolean(),
+    notes: z.boolean(), noteTokens: z.number().int().min(100).max(8000),
+    askFirst: z.boolean(), eyes: id.nullable(), runMinutes: z.number().min(0.5).max(600), runMemoryMb: z.number().int().min(256).max(1_000_000), runProcesses: z.number().int().min(5).max(5000)
+  }) }),
+  'brain.projects': z.void(),
+  'brain.pickFolder': z.void(),
+  'brain.addProject': z.object({ folder: z.string().min(1).max(2000), localOnly: z.boolean() }),
+  'brain.updateProject': z.object({ id, name: name.optional(), edits: z.enum(['ask', 'always']).optional(), shell: z.enum(['ask', 'always']).optional(), localOnly: z.boolean().optional(), rescue: id.nullable().optional(), commands: z.array(z.string().trim().min(1).max(4000)).max(200).optional(), sites: z.array(z.string().min(1).max(260)).max(500).optional() }),
+  'brain.removeProject': id,
+  'brain.check': z.object({ projectId: id, modelRef: id, rescueRef: id.nullable().optional(), plannerRef: id.optional() }),
+  'brain.consent': z.object({ projectId: id, connectionId: id }),
+  'brain.tasks': z.void(),
+  'brain.steps': id,
+  /** rescueRef: asked when the main model is stuck. plannerRef: this model splits the task into steps. */
+  'brain.start': z.object({ projectId: id, modelRef: id, rescueRef: id.nullable().optional(), text, plannerRef: id.optional() }),
+  'brain.send': z.object({ taskId: id, modelRef: id, rescueRef: id.nullable().optional(), text }),
+  'brain.decide': z.object({ taskId: id, id, choice: z.string().min(1).max(40), modelRef: id.optional(), note: z.string().max(4000).optional(), answers: z.array(z.string().max(2000)).max(10).optional() }),
+  'brain.panel': id,
+  'brain.refreshPanel': id,
+  'brain.setType': z.object({ taskId: id, type: taskType }),
+  /** null: the general lessons. */
+  'brain.notes': id.nullable(),
+  'brain.approveNote': z.number().int().positive(),
+  'brain.moveNote': z.object({ id: z.number().int().positive(), projectId: id.nullable() }),
+  'brain.exportNotes': id.nullable(),
+  'brain.importNotes': id.nullable(),
+  'brain.saveNote': z.object({ id: z.number().int().positive().optional(), projectId: id.nullable(), tags: tags.optional(), situation: z.string().trim().min(1).max(1000), wrong: z.string().trim().max(1000), worked: z.string().trim().min(1).max(1000), category: z.enum(['tests', 'build', 'ui', 'database', 'network', 'files', 'logic', 'other']), enabled: z.boolean() }),
+  'brain.removeNote': z.number().int().positive(),
+  'brain.progress': z.object({ type: taskType.nullable() }),
+  'brain.resetPreview': period,
+  'brain.exportProgress': period,
+  'brain.resetProgress': period,
+  'brain.export': id,
+  /** Ask the rescue model now. */
+  'brain.askNow': id,
+  /** Takes back that Zorqel restored a better version. */
+  'brain.takeBack': z.object({ taskId: id, rescueId: z.number().int().positive() }),
+  'brain.stop': id,
+  'brain.openFolder': id,
+  'brain.picture': z.number().int().positive(),
+  'sandbox.status': z.void(),
+  'clean.offered': z.void(),
+  'clean.info': id,
+  'clean.ready': z.void(),
+  'clean.forget': z.void(),
+  'clean.pick': id,
+  'clean.turnOn': z.object({ projectId: id, file: z.string().max(4000) }),
+  'clean.start': z.object({ projectId: id, file: z.string().min(1).max(4000), stay: z.boolean() }),
+  'clean.stop': z.void(),
+  'setup.get': z.void(),
+  'setup.accept': z.void(),
+  'setup.check': z.void(),
+  'setup.repair': z.void(),
+  'setup.report': z.void(),
+  'setup.update': z.void(),
+  'setup.addTool': z.enum(['python', 'node', 'git']),
+  'setup.removeTool': z.enum(['python', 'node', 'git']),
+  'brain.reply': z.object({ id, decision: z.enum(['once', 'always', 'deny']), note: z.string().max(4000).optional() }),
+  'brain.diff': z.object({ taskId: id, file: z.string().min(1).max(4000) }),
+  'brain.undo': z.object({ taskId: id, files: z.array(z.string().max(4000)).max(50_000).nullable(), force: z.array(z.string().max(4000)).max(50_000) }),
+  'brain.accept': id,
+  'brain.removeTask': id,
+  'preview.create': z.object({ kind: z.enum(['html', 'svg']), source: text }),
+  'app.info': z.void(),
+  'app.openLink': url
+} as const
+
+export type Channel = keyof typeof schemas
+export type Payload<C extends Channel> = z.infer<(typeof schemas)[C]>
+
+export interface Results {
+  'connections.list': Connection[]
+  'connections.save': Connection
+  'connections.test': TestResult
+  'connections.remove': void
+  'connections.refreshModels': TestResult
+  'models.list': Model[]
+  'models.add': Model
+  'models.update': Model
+  'models.check': { model: Model; notes: string[] }
+  'models.remove': void
+  'models.setup': void
+  'models.server': ServerInfo
+  'models.tokens': { count: number; exact: boolean }
+  'chats.list': Chat[]
+  'chats.create': Chat
+  'chats.update': Chat
+  'chats.remove': void
+  'chats.messages': Message[]
+  'chats.search': SearchHit[]
+  'chats.export': string | null
+  'chats.send': void
+  'chats.retry': void
+  'chats.edit': void
+  'chats.selectVersion': void
+  'chats.stop': void
+  'attachments.add': AttachmentInfo
+  'attachments.data': Uint8Array | null
+  'projects.list': Project[]
+  'projects.save': Project
+  'projects.remove': void
+  'projects.addFile': Project
+  'projects.removeFile': void
+  'mcp.list': McpServer[]
+  'mcp.save': McpServer
+  'mcp.setEnabled': void
+  'mcp.remove': void
+  'mcp.presets': McpPreset[]
+  'mcp.usePreset': void
+  'tools.permit': void
+  'tools.here': string[]
+  'models.context': void
+  'models.show': void
+  'models.rename': void
+  'approvals.reply': void
+  'settings.get': Settings
+  'settings.set': Settings
+  'brain.projects': BrainProject[]
+  'brain.pickFolder': string | null
+  'brain.addProject': BrainProject
+  'brain.updateProject': BrainProject
+  'brain.removeProject': void
+  'brain.check': StartCheck
+  'brain.consent': void
+  'brain.tasks': Task[]
+  'brain.steps': Step[]
+  'brain.start': Task
+  'brain.send': void
+  'brain.decide': void
+  'brain.panel': Panel
+  'brain.refreshPanel': void
+  'brain.setType': void
+  'brain.notes': ProjectNote[]
+  'brain.saveNote': void
+  'brain.removeNote': void
+  'brain.approveNote': void
+  'brain.moveNote': void
+  'brain.exportNotes': string | null
+  'brain.importNotes': { added: number; skipped: string[] } | null
+  'brain.resetPreview': ResetPreview
+  'brain.exportProgress': string | null
+  'brain.resetProgress': void
+  'brain.progress': Progress
+  'brain.export': string | null
+  'brain.askNow': void
+  'brain.takeBack': UndoResult
+  'brain.stop': void
+  'brain.openFolder': void
+  'brain.picture': string
+  'sandbox.status': SandboxStatus
+  'clean.offered': boolean
+  'clean.info': CleanInfo
+  'clean.ready': { projectId: string; file: string } | null
+  'clean.forget': void
+  'clean.pick': string | null
+  'clean.turnOn': 'restart' | 'ready' | 'cancelled'
+  'clean.start': void
+  'clean.stop': void
+  'setup.get': SetupState
+  'setup.accept': SetupState
+  'setup.check': SetupState
+  'setup.repair': SetupState
+  'setup.report': string
+  'setup.update': void
+  'setup.addTool': SetupState
+  'setup.removeTool': SetupState
+  'brain.reply': void
+  'brain.diff': FileDiff
+  'brain.undo': UndoResult
+  'brain.accept': void
+  'brain.removeTask': void
+  'preview.create': string
+  'app.info': { version: string; dataFolder: string; encryption: boolean }
+  'app.openLink': void
+}
+
+export type Reply<T> = { ok: true; value: T } | { ok: false; error: string }

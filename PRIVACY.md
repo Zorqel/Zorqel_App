@@ -1,0 +1,54 @@
+# Privacy
+
+Zorqel has no account, no server of its own and no telemetry. The people who make it receive nothing from you. One part of it, Microsoft's sandbox, sends diagnostic events to Microsoft. See [below](#the-sandbox-and-microsoft).
+
+## What stays on your PC
+
+Everything is in `%APPDATA%\Zorqel`:
+
+| What | Where |
+|---|---|
+| Chats, attachments, tasks, notes, settings | `data\zorqel.db` |
+| API keys and tokens | `data\keys.json`, encrypted for your Windows account |
+| Earlier versions of files, for undo | `data\versions`, until you accept or undo |
+| Brain's own copy of task conversations | `data\engine` |
+| Pictures of programs that were tried out | `data\pictures` |
+| Packages and temporary files of each project | `data\sandbox` |
+| Python, Node.js and Git, if you let Zorqel get them | `data\tools` |
+
+Encryption protects the keys from other users of the PC. It does not protect them from harmful software that runs under your own account. The other files are not encrypted.
+
+An update that changes the database first makes a copy next to it (`zorqel.db.before-v…`). You can delete it when the new version works.
+
+## What leaves your PC, and when
+
+| When | What | To |
+|---|---|---|
+| You send a chat message | The conversation, its files, the project's instructions, and the descriptions of tools you turned on | The model you chose |
+| A Brain task runs | Your messages, files the models read, changes, command output, notes that fit | The main model, and the planner if you chose one |
+| The main model is stuck, and you chose a rescue model | A short report: the task, the failing test, what was tried, and the code it is about | The rescue model |
+| A program is tried out | Pictures of its window or page | The main model, or the model you chose for pictures |
+| The model wants a picture or file from the internet, and you allow it | A request for it, or your search words | The site that Zorqel names, or Wikimedia Commons |
+| A command installs packages, and you allow it | The names of the packages | The site of that package system, such as npm or PyPI |
+| You let Zorqel get Python, Node.js or Git | A download request | python.org, nodejs.org or GitHub |
+| You open the set-up of a local model | Your key and the prompt you type there, to count its tokens | Your own server |
+| You press Test or Refresh models | Your key | That provider |
+| You refresh a cloud connection | A request for a public list. No key, nothing about you | models.dev |
+| A model uses a tool | What the tool needs, such as a search text | Depends on the tool. Zorqel names web services before you turn them on |
+| You turn on a tool for the first time | A download request | npm, PyPI or the tool's own source |
+
+With a local model, no web tools and nothing from the internet in your tasks, only the events in the next section leave your network.
+
+## The sandbox and Microsoft
+
+Brain runs commands in Microsoft Execution Containers (MXC). MXC sends diagnostic events to Microsoft, and neither you nor Zorqel can turn that off: that a sandbox started or ended, the kind of error, exit code and duration. According to Microsoft, they contain no commands, file names or output. Zorqel tells you once, before it uses the sandbox for the first time. If you do not agree, Brain can write files but runs nothing. Chat does not use the sandbox.
+
+Programs in the sandbox run on a desktop of their own and do not see your screen. A program that is made to attack can get around that and take a picture. It has no internet, but it could save the picture in the project folder, and a model that reads the project could then see it.
+
+Before code from a project first goes to a cloud provider, Zorqel asks and names the provider. **Local only** in the project settings blocks all cloud models for that project. Zorqel skips `.env` files and private keys, and removes secrets it recognises from cloud calls in Brain. This is not perfect. In Chat, nothing is removed.
+
+What a provider does with your data is up to its own terms. Free plans often allow the provider to use your content.
+
+## Deleting
+
+Deleting a chat, task or note removes it from the database. The uninstaller asks whether to delete everything else too. What a provider has already received can only be deleted there.

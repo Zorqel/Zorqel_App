@@ -1,0 +1,265 @@
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, safeStorage, session, shell, type IpcMainInvokeEvent } from 'electron'
+import { schemas, type Channel, type Payload, type Reply, type Results } from '../shared/ipc'
+import { BRAIN_DEFAULTS, sandboxLimits } from '../shared/brain'
+import type { AppEvent, Settings } from '../shared/types'
+import { Brain } from './brain/brain'
+import { OpenCodeEngine } from './brain/opencode'
+import { Chats } from './chats'
+import { Connections } from './connections'
+import { Db } from './db'
+import { Gateway } from './gateway'
+import { McpManager } from './mcp'
+import { listPresets } from './presets'
+import { answerProxyLogins, electronHelper, hiddenPage } from './preview'
+import type { FetchLike } from './providers/common'
+import { createPreview, isAppUrl, lockNavigation, registerSchemes, secureSession, APP_ORIGIN } from './security'
+import { Sandbox } from './sandbox/sandbox'
+import { Setup } from './setup/setup'
+import { Toolbox } from './setup/toolbox'
+import { CleanTest } from './clean/clean'
+import { realMachine } from './clean/machine'
+import { Vault } from './vault'
+
+const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL
+let window: BrowserWindow | null = null
+
+app.enableSandbox()
+registerSchemes()
+lockNavigation(devUrl)
+if (!app.requestSingleInstanceLock()) app.quit()
+else {
+  app.on('second-instance', () => { if (window) { if (window.isMinimized()) window.restore(); window.focus() } })
+  app.whenReady().then(start).catch((error: Error) => { dialog.showErrorBox('Zorqel could not start', error.message); app.exit(1) })
+}
+
+async function start(): Promise<void> {
+  Menu.setApplicationMenu(null)
+  const data = path.join(app.getPath('userData'), 'data')
+  mkdirSync(data, { recursive: true })
+  const encryption = await safeStorage.isAsyncEncryptionAvailable()
+  const db = new Db(path.join(data, 'zorqel.db'))
+  const vault = new Vault(path.join(data, 'keys.json'), {
+    encrypt: async (text) => {
+      if (!encryption) throw new Error('Windows encryption is not available, so the key was not saved.')
+      return safeStorage.encryptStringAsync(text)
+    },
+    decrypt: async (bytes) => {
+      const result = await safeStorage.decryptStringAsync(bytes)
+      return { text: result.result, renew: result.shouldReEncrypt }
+    }
+  })
+  // Uses Chromium's network stack, so Windows proxy and certificate settings apply. Cookies are never sent.
+  const fetch: FetchLike = (input, init) => net.fetch(input instanceof URL ? input.href : input, { ...init, credentials: 'omit' })
+  const emit = (event: AppEvent) => { if (window && !window.isDestroyed()) window.webContents.send('event', event) }
+
+  const connections = new Connections(db, vault, fetch)
+  const mcp = new McpManager(db, vault, app.getVersion(), () => void mcp.list().then((servers) => emit({ type: 'mcp', servers })), fetch, data, path.join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'tools'))
+  const gateway = new Gateway(connections, fetch)
+  const chats = new Chats(db, connections, gateway, mcp, emit)
+  const engine = path.join(app.isPackaged ? path.join(process.resourcesPath, 'engine') : path.join(app.getAppPath(), 'vendor', 'opencode'), 'opencode.exe')
+  answerProxyLogins()
+  const sandbox = new Sandbox(electronHelper, app.isPackaged ? path.join(process.resourcesPath, 'sandbox') : path.join(app.getAppPath(), 'vendor', 'sandbox'), path.join(data, 'sandbox'), () => sandboxLimits(settings().brain))
+  sandbox.onChange = (status) => emit({ type: 'sandbox', status })
+  const toolbox = new Toolbox(path.join(data, 'tools'), fetch)
+  toolbox.onProgress = (id, done, total) => emit({ type: 'tool', id, done, total })
+  sandbox.extra = () => toolbox.paths()
+  const setup = new Setup(db, sandbox, toolbox, app.getVersion())
+  const clean = new CleanTest(db, realMachine, path.join(data, 'clean'), (run) => emit({ type: 'clean', run }))
+  const brain = new Brain(db, connections, gateway, new OpenCodeEngine(engine, path.join(data, 'engine')), data, emit, undefined, () => settings().brain, mcp, sandbox, hiddenPage, undefined, toolbox)
+  connections.onChange = () => emit({ type: 'models' })
+
+  const settings = (): Settings => {
+    const saved = db.get("SELECT value FROM settings WHERE key = 'app'")
+    const own = saved ? JSON.parse(saved.value) : {}
+    return { theme: 'system', defaultModel: null, enterSends: true, ...own, brain: { ...BRAIN_DEFAULTS, ...own.brain } }
+  }
+  nativeTheme.themeSource = settings().theme
+  const saveFile = async (name: string, extension: string, text: string): Promise<string | null> => {
+    const { filePath } = await dialog.showSaveDialog(window!, { defaultPath: name, filters: [{ name: extension.toUpperCase(), extensions: [extension] }] })
+    if (filePath) writeFileSync(filePath, text, 'utf8')
+    return filePath || null
+  }
+
+  const handlers: { [C in Channel]: (payload: Payload<C>) => Results[C] | Promise<Results[C]> } = {
+    'connections.list': () => connections.list(),
+    'connections.save': (p) => connections.save(p),
+    'connections.test': (p) => connections.test(p),
+    'connections.remove': (p) => connections.remove(p),
+    'connections.refreshModels': (p) => connections.refreshModels(p),
+    'models.list': () => connections.models(),
+    'models.add': (p) => connections.addModel(p),
+    'models.update': (p) => connections.updateModel(p),
+    'models.check': (p) => gateway.check(p),
+    'models.remove': (p) => connections.removeModel(p),
+    'models.setup': (p) => connections.setSetup(p.id, p.setup),
+    'models.server': (p) => connections.server(p),
+    'models.tokens': (p) => connections.tokens(p.id, p.text),
+    'chats.list': () => chats.list(),
+    'chats.create': (p) => chats.create(p),
+    'chats.update': (p) => chats.update(p),
+    'chats.remove': (p) => chats.remove(p),
+    'chats.messages': (p) => chats.messages(p),
+    'chats.search': (p) => chats.search(p),
+    'chats.export': async (p) => {
+      const title = chats.list().find((c) => c.id === p)?.title ?? 'chat'
+      const { filePath } = await dialog.showSaveDialog(window!, { defaultPath: `${title.replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').trim().slice(0, 80) || 'chat'}.md`, filters: [{ name: 'Markdown', extensions: ['md'] }] })
+      if (!filePath) return null
+      writeFileSync(filePath, chats.toMarkdown(p), 'utf8')
+      return filePath
+    },
+    'chats.send': (p) => chats.send(p),
+    'chats.retry': (p) => chats.retry(p),
+    'chats.edit': (p) => chats.edit(p),
+    'chats.selectVersion': (p) => chats.selectVersion(p),
+    'chats.stop': (p) => chats.stop(p),
+    'attachments.add': (p) => chats.addAttachment(p),
+    'attachments.data': (p) => chats.attachmentData(p),
+    'projects.list': () => chats.projects(),
+    'projects.save': (p) => chats.saveProject(p),
+    'projects.remove': (p) => chats.removeProject(p),
+    'projects.addFile': (p) => chats.addProjectFile(p),
+    'projects.removeFile': (p) => chats.removeProjectFile(p),
+    'mcp.list': () => mcp.list(),
+    'mcp.save': (p) => mcp.save(p),
+    'mcp.setEnabled': (p) => mcp.setEnabled(p.id, p.enabled),
+    'mcp.remove': (p) => mcp.remove(p),
+    'mcp.presets': () => listPresets(),
+    'mcp.usePreset': (p) => mcp.usePreset(p),
+    'tools.permit': (p) => {
+      if (p.group === 'edits' || p.group === 'shell') brain.permit(p.group, p.mode, p.scope, p.projectId)
+      else mcp.permit(p.group, p.mode, p.scope)
+      chats.recheck()
+      brain.recheck()
+    },
+    'tools.here': (p) => mcp.here.list(p),
+    'models.context': (p) => connections.readContext(p),
+    'models.show': (p) => connections.show(p),
+    'models.rename': (p) => connections.rename(p),
+    'approvals.reply': (p) => { chats.replyToApproval(p.id, p.decision); if (p.decision === 'always') setTimeout(() => brain.recheck()) },
+    'settings.get': settings,
+    'settings.set': (p) => {
+      db.run("INSERT OR REPLACE INTO settings VALUES ('app', ?)", JSON.stringify(p))
+      nativeTheme.themeSource = p.theme
+      return settings()
+    },
+    'brain.projects': () => brain.projects(),
+    'brain.pickFolder': async () => (await dialog.showOpenDialog(window!, { title: 'Choose a project folder', properties: ['openDirectory'] })).filePaths[0] ?? null,
+    'brain.addProject': (p) => brain.addProject(p),
+    'brain.updateProject': (p) => brain.updateProject(p),
+    'brain.removeProject': (p) => brain.removeProject(p),
+    'brain.check': (p) => brain.check(p),
+    'brain.consent': (p) => brain.consent(p),
+    'brain.tasks': () => brain.tasks(),
+    'brain.steps': (p) => brain.steps(p),
+    'brain.start': (p) => brain.start(p),
+    'brain.send': (p) => brain.send(p),
+    'brain.decide': (p) => brain.decide(p),
+    'brain.panel': (p) => brain.panel(p),
+    'brain.refreshPanel': (p) => brain.sendPanel(p),
+    'brain.setType': (p) => brain.setType(p),
+    'brain.notes': (p) => brain.learning.notes(p),
+    'brain.saveNote': (p) => brain.learning.saveNote(p),
+    'brain.removeNote': (p) => brain.learning.removeNote(p),
+    'brain.approveNote': (p) => brain.learning.approve(p),
+    'brain.moveNote': (p) => brain.learning.move(p.id, p.projectId),
+    'brain.exportNotes': (p) => saveFile(`zorqel-${p ? 'project-notes' : 'general-lessons'}.json`, 'json', brain.learning.exportNotes(p)),
+    'brain.importNotes': async (p) => {
+      const file = (await dialog.showOpenDialog(window!, { title: 'Choose a file with notes', properties: ['openFile'], filters: [{ name: 'Notes', extensions: ['json'] }] })).filePaths[0]
+      if (!file) return null
+      if (statSync(file).size > 20_000_000) throw new Error('This file is too large.')
+      return brain.learning.importNotes(readFileSync(file, 'utf8'), p)
+    },
+    'brain.resetPreview': (p) => brain.learning.resetPreview(p),
+    'brain.exportProgress': (p) => saveFile(`zorqel-progress-${p}.csv`, 'csv', `\ufeff${brain.learning.exportProgress(p)}`),
+    'brain.resetProgress': (p) => brain.learning.reset(p),
+    'brain.progress': (p) => brain.learning.progress(p.type),
+    'brain.export': (p) => saveFile(`zorqel-task-${new Date().toISOString().slice(0, 10)}.md`, 'md', brain.toMarkdown(p)),
+    'brain.askNow': (p) => brain.askNow(p),
+    'brain.takeBack': (p) => brain.takeBack(p),
+    'brain.stop': (p) => brain.stop(p),
+    'brain.openFolder': async (p) => { const error = await shell.openPath(brain.project(p).folder); if (error) throw new Error('The folder could not be opened.') },
+    'brain.picture': (p) => brain.tryouts.picture(p),
+    'clean.offered': () => realMachine.offered(),
+    'clean.info': (p) => clean.info(brain.project(p)),
+    'clean.ready': () => clean.ready(),
+    'clean.forget': () => clean.forget(),
+    'clean.pick': async (p) => {
+      const { folder } = brain.project(p), full = (await dialog.showOpenDialog(window!, { title: 'Choose a finished program in the project', defaultPath: folder, properties: ['openFile'], filters: [{ name: 'Programs and pages', extensions: ['exe', 'msi', 'html', 'htm'] }] })).filePaths[0]
+      if (!full) return null
+      const file = path.relative(folder, full)
+      if (file.startsWith('..') || path.isAbsolute(file)) throw new Error('Choose a file in the project folder.')
+      return file.replaceAll('\\', '/')
+    },
+    // The uninstaller looks for this file, and only then offers to turn the feature off again.
+    'clean.turnOn': (p) => clean.turnOn(p.projectId, p.file, () => writeFileSync(path.join(data, 'windows-sandbox-by-zorqel.txt'), 'Zorqel turned on Windows Sandbox when the user asked for it.\n')),
+    'clean.start': (p) => clean.start(brain.project(p.projectId), p.file, p.stay),
+    'clean.stop': () => clean.stop(),
+    'sandbox.status': () => sandbox.check(),
+    'setup.get': () => setup.state(),
+    'setup.accept': () => setup.accept(),
+    'setup.check': () => setup.check(),
+    'setup.repair': () => { if (brain.isRunning()) throw new Error('A task is running. Stop it first.'); return setup.repair() },
+    'setup.report': () => setup.report(),
+    'setup.update': async () => { await shell.openExternal('ms-settings:windowsupdate') },
+    'setup.addTool': async (p) => { await toolbox.get(p); return setup.state() },
+    'setup.removeTool': (p) => { if (brain.isRunning()) throw new Error('A task is running. Stop it first.'); toolbox.remove(p); return setup.state() },
+    'brain.reply': (p) => brain.reply(p),
+    'brain.diff': (p) => brain.diff(p),
+    'brain.undo': (p) => brain.undo(p),
+    'brain.accept': (p) => brain.accept(p),
+    'brain.removeTask': (p) => brain.removeTask(p),
+    'preview.create': (p) => createPreview(p.kind, p.source),
+    'app.info': () => ({ version: app.getVersion(), dataFolder: data, encryption }),
+    'app.openLink': async (p) => {
+      if (!/^https?:\/\//i.test(p)) throw new Error('Only web links can be opened.')
+      const { response } = await dialog.showMessageBox(window!, { type: 'question', message: 'Open this link in your browser?', detail: new URL(p).href, buttons: ['Open', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true })
+      if (response === 0) await shell.openExternal(new URL(p).href)
+    }
+  }
+
+  for (const channel of Object.keys(handlers) as Channel[]) {
+    ipcMain.handle(channel, async (event: IpcMainInvokeEvent, payload: unknown): Promise<Reply<unknown>> => {
+      // Only the app's own top page may call. Previews and anything else are refused.
+      if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || !isAppUrl(event.senderFrame?.url ?? '', devUrl))
+        return { ok: false, error: 'Not allowed.' }
+      const parsed = schemas[channel].safeParse(payload)
+      if (!parsed.success) return { ok: false, error: `Invalid input: ${parsed.error.issues[0]?.path.join('.') || 'value'} ${parsed.error.issues[0]?.message ?? ''}`.trim() }
+      try { return { ok: true, value: await (handlers[channel] as (p: unknown) => unknown)(parsed.data) } } catch (error) { return { ok: false, error: (error as Error).message } }
+    })
+  }
+
+  const rendererDir = path.join(import.meta.dirname, '../renderer')
+  const ui = session.fromPartition('zorqel-ui')
+  secureSession(ui, rendererDir, devUrl)
+  window = new BrowserWindow({
+    width: 1280, height: 840, minWidth: 720, minHeight: 520, show: false, title: 'Zorqel',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#12171b' : '#f3f5f7',
+    webPreferences: {
+      session: ui, preload: path.join(import.meta.dirname, '../preload/index.cjs'),
+      contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: false, sandbox: true, webSecurity: true, webviewTag: false, spellcheck: false, devTools: !app.isPackaged
+    }
+  })
+  window.once('ready-to-show', () => window?.show())
+  window.on('close', (event) => {
+    if (!brain.isRunning()) return
+    const choice = dialog.showMessageBoxSync(window!, { type: 'question', message: 'A task is still running. Stop it and close Zorqel?', detail: 'Changes made so far stay in the folder, and you can still undo them later.', buttons: ['Stop and close', 'Keep working'], defaultId: 1, cancelId: 1, noLink: true })
+    if (choice === 1) event.preventDefault()
+  })
+  window.on('closed', () => { window = null })
+  let closing = false
+  app.on('window-all-closed', () => app.quit())
+  app.on('before-quit', (event) => {
+    if (closing) return
+    closing = true
+    event.preventDefault()
+    chats.stopAll()
+    void Promise.race([Promise.all([mcp.stopAll(), brain.dispose(), clean.dispose()]), new Promise((r) => setTimeout(r, 7000))]).then(() => { db.close(); app.quit() })
+  })
+  await window.loadURL(devUrl ?? `${APP_ORIGIN}/index.html`)
+  mcp.startEnabled()
+  sandbox.tidy()
+  void setup.begin()
+  await brain.init()
+}

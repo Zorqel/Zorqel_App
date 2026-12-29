@@ -1,0 +1,48 @@
+; Everything of a user is below this folder. A test of these lines sets another one.
+!ifndef ZORQEL_DATA
+  !define ZORQEL_DATA "$APPDATA\Zorqel"
+!endif
+
+!ifndef ZORQEL_DISM
+  !define ZORQEL_DISM "$WINDIR\Sysnative\dism.exe"
+  !define ZORQEL_RIGHTS "runas"
+!endif
+
+; Asked only when a person removes the app, never during an update or a silent uninstall.
+!macro customUnInstall
+  ${ifNot} ${isUpdated}
+    SetShellVarContext current
+    !insertmacro removeZorqelData
+  ${endIf}
+!macroend
+
+!macro removeZorqelData
+  ; Packages and temporary files that Zorqel made for its tests. They are of no use without Zorqel.
+  RMDir /r "${ZORQEL_DATA}\data\sandbox"
+  RMDir /r "${ZORQEL_DATA}\data\clean"
+  ; Only when Zorqel turned it on. Other programs or the user may need it by now, so this is a question too.
+  ${if} ${FileExists} "${ZORQEL_DATA}\data\windows-sandbox-by-zorqel.txt"
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Zorqel turned on Windows Sandbox, a feature of Windows. Turn it off again?$\r$\n$\r$\nWindows asks for administrator rights, and it takes effect at the next restart. Choose No if you use Windows Sandbox yourself." /SD IDNO IDNO keepFeature
+      ; The uninstaller is a 32-bit program, and this is the way to the real system folder.
+      ExecShellWait "${ZORQEL_RIGHTS}" "${ZORQEL_DISM}" "/online /disable-feature /featurename:Containers-DisposableClientVM /norestart" SW_HIDE
+      Delete "${ZORQEL_DATA}\data\windows-sandbox-by-zorqel.txt"
+    keepFeature:
+  ${endIf}
+  ; Python, Node.js and Git that Zorqel got. Projects may still use them, so this is a question. Nothing else on the PC was changed.
+  ${if} ${FileExists} "${ZORQEL_DATA}\data\tools\*.*"
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete the tools that Zorqel got for your projects (Python, Node.js or Git)?$\r$\n$\r$\nPrograms that were made with them stop working, for example a project with a .venv folder. Choose No to keep them." /SD IDNO IDNO keepTools
+      RMDir /r "${ZORQEL_DATA}\data\tools"
+    keepTools:
+  ${endIf}
+  MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete your Zorqel chats, settings and saved keys?$\r$\n$\r$\nChoose No to keep them for a later installation." /SD IDNO IDNO keepData
+    ; The answer about the tools counts here too.
+    ${if} ${FileExists} "${ZORQEL_DATA}\data\tools\*.*"
+      Rename "${ZORQEL_DATA}\data\tools" "${ZORQEL_DATA}-tools"
+      RMDir /r "${ZORQEL_DATA}"
+      CreateDirectory "${ZORQEL_DATA}\data"
+      Rename "${ZORQEL_DATA}-tools" "${ZORQEL_DATA}\data\tools"
+    ${else}
+      RMDir /r "${ZORQEL_DATA}"
+    ${endIf}
+  keepData:
+!macroend

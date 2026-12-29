@@ -1,0 +1,44 @@
+# Progress
+
+**Version 0.1.0-beta, the first public one.** Private test builds had numbers up to 0.6.0.
+
+| Part | State |
+|---|---|
+| App and chat | Done |
+| Brain with one model, trouble detection, notes and progress page | Done |
+| Training models | Dropped for good (D16) |
+| Rescue mode (D26 to D29) | Done |
+| Sandbox: in Brain with the visual test (D30 to D34), setup (D35), clean test (D36), final tests (D37), own desktop (D38) | Done |
+| Public release | Prepared |
+
+Commands are in [CONTRIBUTING.md](../CONTRIBUTING.md). The reasons behind everything are in [DECISIONS.md](DECISIONS.md).
+
+## Tested by hand
+
+- With real models: a local Qwen4 35B A3B, Google Gemini, OpenAI and DeepSeek. Chat, coding tasks, undo, refusals with a reason, notes, rescue by hand and automatic, the final check, hand over, and trying out a website, a Windows program and a game.
+- Updating from one private build to the next, on one laptop with Windows 11 Pro.
+
+## Not tested
+
+- A new Windows without developer tools (steps in [CLEAN_WINDOWS.md](CLEAN_WINDOWS.md)), Windows Home, and the Clean test in a real Windows Sandbox.
+- Trying out games with a controller, in full screen or from large game engines. Programs made with WPF are only visible in the test when they draw without the graphics card.
+- Step mode with real models. The tests use scripted ones, so they prove the rules and not the quality of the plan.
+- Real keys of Anthropic, Mistral and OpenRouter.
+- Reading the context limit from a real LM Studio, Ollama or vLLM. The answers were taken from their documentation.
+- The GitHub tool, which needs a token.
+- A PC without Git for Windows, very large projects, and screen readers.
+
+## Good to know for the work
+
+- Tests take longer with the sandbox. Run them in parts at the same time, for example `npx vitest run --shard=1/4`, and the window tests by file.
+- The packaging tool leaves out folders named `node_modules`. Always run `tests/e2e/sandbox.e2e.ts` with the packaged app (`ZORQEL_EXE`).
+- A model's own tests prove little. Check important results with separate tests.
+- An attack that is "blocked" may only be broken. Run it once without the sandbox too.
+- Tests with real models: small tasks, a time limit, and permission first. Never read `keys.json`.
+
+## Ideas for later
+
+- Let models open tool servers only when they need them, to save context.
+- Prices of models that cost more for very long requests.
+- A signed installer and automatic updates.
+- The packages used only for building have open notices about slow patterns (`npm audit`). None are in the app. Check again at each release.

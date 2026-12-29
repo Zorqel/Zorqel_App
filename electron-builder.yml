@@ -1,0 +1,25 @@
+appId: app.zorqel.desktop
+productName: Zorqel
+copyright: Copyright (c) 2026 Zorqel contributors
+directories: { output: release, buildResources: build }
+files: ['out/**', 'package.json']
+extraResources:
+  - { from: LICENSE, to: LICENSE.txt }
+  - { from: tools, to: tools }
+  - { from: vendor/opencode/opencode.exe, to: engine/opencode.exe }
+  - { from: vendor/sandbox, to: sandbox }
+  # The builder leaves out folders with this name unless they are named.
+  - { from: vendor/sandbox/node_modules, to: sandbox/node_modules, filter: ['**/*'] }
+  - { from: THIRD_PARTY_NOTICES.md, to: THIRD_PARTY_NOTICES.md }
+npmRebuild: false
+publish: null
+electronLanguages: [en-US]
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
+win: { target: [{ target: nsis, arch: [x64] }], icon: build/icon.ico }
+nsis: { oneClick: false, perMachine: false, allowToChangeInstallationDirectory: true, include: build/installer.nsh, artifactName: 'Zorqel-Setup-${version}.${ext}', license: LICENSE }

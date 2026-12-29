@@ -1,0 +1,121 @@
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { afterAll, describe, expect, it } from 'vitest'
+import { commandRisks, decide, insideFolder, isSecretFile, type ToolRequest, reachesOutside } from '../src/main/brain/policy'
+import { REMOVED, removeSecrets } from '../src/main/brain/redact'
+import { isLocalAddress } from '../src/shared/network'
+
+const root = mkdtempSync(path.join(tmpdir(), 'zorqel-policy-'))
+const folder = path.join(root, 'app')
+mkdirSync(path.join(folder, 'src'), { recursive: true })
+mkdirSync(path.join(root, 'app-other'))
+writeFileSync(path.join(root, 'secret.txt'), 'x')
+execFileSync('cmd', ['/c', 'mklink', '/J', path.join(folder, 'link'), path.join(root, 'app-other')])
+afterAll(() => rmSync(root, { recursive: true, force: true }))
+
+/** ask: ask for everything. edits: change files freely. list: also run listed commands. all: also run any command. */
+type Mode = 'ask' | 'edits' | 'list' | 'all'
+const ask = (r: Partial<ToolRequest>, mode: Mode = 'edits', commands: string[] = []) => decide({ action: r.tool!, resources: [], input: {}, files: null, outside: false, tool: '', ...r }, folder, { edits: mode === 'ask' ? 'ask' : 'always', shell: mode === 'all' ? 'always' : 'ask', commands: mode === 'list' ? commands : [] })
+const edit = (file: string, mode: Mode = 'edits', extra: { status?: string; patch?: string } = {}) => ask({ tool: 'edit', action: 'edit', input: { path: file }, resources: [file], files: [{ file, status: 'modified', patch: '+x', ...extra }] }, mode)
+const run = (command: string, mode: Mode = 'list', allowed = [command], input = {}) => ask({ tool: 'shell', input: { command, ...input } }, mode, allowed)
+
+describe('permission rules', () => {
+  it('refuses every tool it does not know', () => {
+    for (const tool of ['webfetch', 'task', 'patch', 'browser', 'opencode_worktree_remove', '']) for (const mode of ['ask', 'edits', 'list'] as const) expect(ask({ tool }, mode).effect).toBe('deny')
+    expect(ask({ tool: 'read', action: 'shell' }).effect).toBe('deny')
+  })
+
+  it('reads inside the folder and asks outside it, also through .. and links', () => {
+    expect(ask({ tool: 'read', input: { path: 'src/a.js' } }).effect).toBe('allow')
+    for (const p of ['../secret.txt', path.join(root, 'secret.txt'), 'link/a.txt', '../app-other/x', 'C:\\Windows\\win.ini']) expect(ask({ tool: 'read', input: { path: p } }).effect, p).toBe('ask')
+    expect(ask({ tool: 'glob', input: { pattern: '../*' } }).effect).toBe('ask')
+    expect(ask({ tool: 'grep', input: { pattern: 'x', path: '..' } }).effect).toBe('ask')
+    expect(ask({ tool: 'grep', input: { pattern: '../x' } }).effect).toBe('allow')
+  })
+
+  it('never lets a model read files that hold secrets', () => {
+    for (const p of ['.env', '.env.local', 'config/.ENV', 'server.pem', 'id_rsa', '.npmrc', 'a.key', 'credentials.json']) expect(ask({ tool: 'read', input: { path: p } }).effect, p).toBe('deny')
+    for (const p of ['.env.example', 'environment.ts', 'key.ts', 'src/env.js']) expect(isSecretFile(p), p).toBe(false)
+  })
+
+  it('follows the chosen mode for edits', () => {
+    expect(edit('src/a.js', 'ask').effect).toBe('ask')
+    expect(edit('src/a.js', 'edits').effect).toBe('allow')
+    expect(edit('src/a.js', 'list').effect).toBe('allow')
+  })
+
+  it('always asks before deleting, reaching outside or changing secrets, and never touches .git', () => {
+    for (const mode of ['ask', 'edits', 'list'] as const) {
+      expect(edit('src/a.js', mode, { status: 'deleted' }).reasons.join()).toContain('deletes')
+      for (const p of ['../secret.txt', 'link/a.js', path.join(root, 'app-other', 'a.js')]) expect(edit(p, mode).reasons.join(), p).toContain('outside')
+      expect(edit('.env', mode).effect).toBe('ask')
+      for (const p of ['.git/config', '.git/hooks/pre-commit', 'sub/.GIT/config']) expect(edit(p, mode).effect, p).toBe('deny')
+      expect(edit('a.txt:stream', mode).effect).toBe('deny')
+    }
+    expect(ask({ tool: 'edit', action: 'edit', input: { path: 'a' }, resources: ['a'] }).effect).toBe('ask')
+  })
+
+  it('refuses an edit that would write the placeholder over a real secret', () => {
+    expect(edit('src/a.js', 'edits', { patch: `+const key = "${REMOVED}"` })).toMatchObject({ effect: 'deny' })
+    expect(edit('src/a.js', 'edits', { patch: ` const key = "${REMOVED}"\n+const b = 1` }).effect).toBe('allow')
+  })
+
+  it('runs only exact listed commands without asking, and only in list mode', () => {
+    expect(run('npm test').effect).toBe('allow')
+    expect(run('npm test', 'edits').effect).toBe('ask')
+    expect(run('npm test', 'ask').effect).toBe('ask')
+    expect(run('npm test && echo hi', 'list', ['npm test']).effect).toBe('ask')
+    expect(run('npm test', 'list', ['npm test'], { workdir: 'src' }).effect).toBe('ask')
+    expect(run('npm test', 'list', ['npm test'], { workdir: '..' }).reasons.join()).toContain('outside')
+    expect(run('npm test', 'list', ['npm test'], { background: true }).effect).toBe('deny')
+    expect(ask({ tool: 'shell', input: { command: 'npm test' }, outside: true }, 'list', ['npm test']).effect).toBe('ask')
+  })
+
+  it('asks about risky commands even when they are listed', () => {
+    for (const c of ['rm -rf dist', 'rm a', 'del a.txt', 'Remove-Item x', 'git clean -fd', 'git reset --hard', 'git checkout .', 'find . -name x -delete', 'echo a && rm b', 'cmd /c "del x"',
+      'npm install', 'npm i left-pad', 'npx cowsay', 'pip install x', 'python -m pip install x', 'cargo add x', 'winget install x', 'git push', 'git push origin main', 'gh pr create', 'npm publish',
+      'curl example.com', 'git fetch', 'git clone x', 'node -e "fetch(\'https://a.b\')"', 'ssh host', 'reg add x', 'setx A b', 'git config user.name x', 'iex $x', 'powershell -enc AAAA', 'echo $(whoami)', 'cat .env', 'type id_rsa'])
+      expect(run(c).effect, c).toBe('ask')
+    for (const c of ['npm test', 'node --test', 'npm run build', 'pytest -q', 'cargo test', 'git status', 'git diff', 'go test ./...', 'dotnet test', 'ls src', 'cat .env.example']) expect(commandRisks(c), c).toEqual([])
+  })
+
+  it('notices paths in commands that lead outside the folder', () => {
+    const out = path.join(root, 'app-other').replaceAll('\\', '/')
+    for (const c of [`echo hi > "${out}/a b.txt"`, `echo hi >${out}/x`, 'echo hi > ../x', 'type ..\\secret.txt', 'cd .. && ls', 'node x --out=../y', 'cat ~/.bashrc', 'echo x > $HOME/a', 'copy a %TEMP%', 'cat /etc/passwd', 'ls /c/Users', 'cat src/../../secret.txt', 'type \\\\server\\share\\a', 'gc $env:USERPROFILE\\x', "node -e \"require('fs').writeFileSync('C:/x', '')\"", 'dir C:\\'])
+      expect(run(c).reasons.join(), c).toContain('outside')
+    for (const c of ['npm test', 'node src/../src/a.js', `node "${folder}/src/a.js"`, 'npm test 2>/dev/null', 'git diff HEAD~1..HEAD', 'node --test test/**/*.js', 'cmd /c dir', "sed 's/a/b/' x"]) expect(run(c).reasons, c).toEqual([])
+  })
+
+  it('knows inside from outside when names only look alike', () => {
+    expect(insideFolder(folder, folder.toUpperCase())).toBe(true)
+    expect(insideFolder(folder, path.join(folder, 'new', 'file.txt'))).toBe(true)
+    expect(insideFolder(folder, path.join(root, 'app-other', 'x'))).toBe(false)
+    expect(insideFolder(folder, path.join(folder, '..name'))).toBe(true)
+    expect(insideFolder(folder, root)).toBe(false)
+  })
+})
+
+describe('what goes to the cloud', () => {
+  it('removes common secrets and leaves normal code alone', () => {
+    const secrets = ['sk-abcdefghijklmnopqrstuvwx', 'AKIAABCDEFGHIJKLMNOP', 'ghp_abcdefghijklmnopqrstuvwxyz0123456789', 'AIzaSyA1234567890abcdefghijklmnopqrstu']
+    for (const s of secrets) expect(removeSecrets(`x ${s} y`)).toBe(`x ${REMOVED} y`)
+    expect(removeSecrets('-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----\nrest')).toBe(`${REMOVED}\nrest`)
+    expect(removeSecrets('const dbPassword = "hunter2hunter2"')).toBe(`const dbPassword = "${REMOVED}"`)
+    expect(removeSecrets('postgres://admin:s3cret@db/app')).toBe(`postgres://admin:${REMOVED}@db/app`)
+    const code = 'const password = input.value\nif (apiKey === null) return\nconst url = "http://localhost:3000/a"\nimport x from "sk-learn"'
+    expect(removeSecrets(code)).toBe(code)
+  })
+
+  it('tells local addresses from cloud addresses', () => {
+    for (const u of ['http://127.0.0.1:1', 'http://localhost', 'http://192.168.1.5:8080/v1', 'http://10.0.0.2', 'http://172.16.0.1', 'http://[::1]:80', 'http://gaming-pc:8080', 'http://pc.local', 'http://100.64.0.1']) expect(isLocalAddress(u), u).toBe(true)
+    for (const u of ['https://api.openai.com', 'http://172.32.0.1', 'http://8.8.8.8', 'https://192.168.1.5.evil.com', 'https://localhost.evil.com', 'http://[2606:4700::1]', 'nonsense']) expect(isLocalAddress(u), u).toBe(false)
+  })
+})
+
+it('does not take code in a command for a drive or a folder', () => {
+  const outside = (c: string) => reachesOutside(c, 'C:\\work\\app', 'C:\\work\\app')
+  for (const c of ['python -c "\ndef c(d):\n for b in d:\n  x=b\nprint(1)"', "node -e \"const a = b ? c : d\"", 'python -c "for i in range(3): print(i)"']) expect(outside(c), c).toBe(false)
+  for (const c of ['dir d:', 'cd "D:"', 'type "D:\\x y\\a.txt"', 'python -c "print(open(\'D:/secret.txt\').read())"', 'python -c "import os; os.listdir(\'../..\')"', 'copy a.txt e:', 'cd d: ; python -c "for b in d: pass"']) expect(outside(c), c).toBe(true)
+})
