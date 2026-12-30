@@ -62,6 +62,23 @@ test.concurrent('windows made with tkinter work, although the user folder stays 
   expect(r.output.trim().split(/\r?\n/)).toEqual(['window', 'closed'])
 })
 
+test.concurrent('a program that asks for a key ends at once, because nobody can type', async () => {
+  put('ask.js', "const r = require('readline').createInterface({ input: process.stdin }); r.question('Name? ', () => {})")
+  const all = await Promise.all([`python -c "input('Press Enter to exit...')"`, 'cmd /c pause', 'node ask.js', `python -c "import sys; print('got', len(sys.stdin.read()))"`].map((c) => run(c, { ms: 20_000 })))
+  expect(all.map((r) => r.timedOut)).toEqual([false, false, false, false])
+  expect(all[0]!.output).toContain('EOFError')
+  expect(all[3]).toMatchObject({ exit: 0, output: expect.stringContaining('got 0') })
+  // What a command passes on itself still arrives.
+  expect((await run(`'hello' | python -c "print(input() + ' there')"`)).output).toContain('hello there')
+})
+
+test.concurrent('pip and npm give up at once when the package sites are closed', async () => {
+  const [pip, npm] = await Promise.all(['python -m pip install --target pip-here surely-not-installed', 'npm install --prefix npm-here left-pad'].map(async (c) => { const began = Date.now(), r = await run(c, { ms: 50_000 }); return { ...r, took: Date.now() - began } }))
+  expect([pip!.exit === 0, npm!.exit === 0, pip!.timedOut, npm!.timedOut]).toEqual([false, false, false, false])
+  expect(pip!.output).toContain('No matching distribution found')
+  expect(Math.max(pip!.took, npm!.took)).toBeLessThan(20_000)
+})
+
 test.concurrent('PowerShell leaves nothing of its own in the project', async () => {
   const at = path.join(root, 'clean')
   mkdirSync(at)

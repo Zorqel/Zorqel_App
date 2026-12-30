@@ -4,6 +4,7 @@ import { isExposed, isLocalAddress } from '../../shared/network'
 import { PROVIDERS } from '../../shared/providers'
 import type { BrainSettings, Connection, HiddenReason, McpPreset, McpServer, Model, ProviderType, Settings as SettingsType, TestResult, Tri } from '../../shared/types'
 import { call, formatCount } from './api'
+import { UpdateSettings } from './Update'
 import { SetupDialog } from './ModelSetup'
 import { SetupTab } from './Setup'
 import { Confirm, Dialog, ErrorText, useAction } from './ui'
@@ -366,9 +367,10 @@ function General({ settings, onSettings, models, connections }: Props) {
       <label>Model for new chats<ModelOptions models={models} connections={connections} value={settings.defaultModel ?? ''} onChange={(v) => set({ defaultModel: v || null })} empty="Last used" /></label>
       <label className="check"><input type="checkbox" checked={settings.enterSends} onChange={(e) => set({ enterSends: e.target.checked })} /> Enter sends the message, Shift+Enter starts a new line</label>
       <h3>Keyboard</h3>
-      <dl className="keys"><dt>Ctrl+N</dt><dd>New chat</dd><dt>Ctrl+K</dt><dd>Search chats</dd><dt>Ctrl+,</dt><dd>Settings</dd><dt>Ctrl+.</dt><dd>Stop the reply</dd><dt>Ctrl+L</dt><dd>Go to the message box</dd></dl>
+      <dl className="keys"><dt>Ctrl+N</dt><dd>New chat</dd><dt>Ctrl+K</dt><dd>Search chats</dd><dt>Ctrl+,</dt><dd>Settings</dd><dt>Ctrl+B</dt><dd>Hide or show the sidebar</dd><dt>Ctrl+.</dt><dd>Stop the reply</dd><dt>Ctrl+L</dt><dd>Go to the message box</dd></dl>
+      <UpdateSettings />
       <h3>About</h3>
-      <p>Zorqel {info?.version}, free and open source under the MIT licence. It collects no usage data. Messages go only to the servers you connect.</p>
+      <p>Zorqel {info?.version}, free and open source under the MIT licence. It collects no usage data. Messages go only to the servers you connect. How it looks for updates is described above.</p>
       <p className="hint">Your data is stored in <span className="mono">{info?.dataFolder}</span></p>
       <p className="hint">Keys are encrypted for your Windows account. This protects them from other users of this PC, but not from harmful software running under your own account.</p>
       {info && !info.encryption && <p className="error">Windows encryption is not available, so keys cannot be saved.</p>}

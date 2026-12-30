@@ -35,6 +35,40 @@ describe('commands of the model', () => {
     expect(JSON.stringify(k.toMain().at(-1).messages)).toContain('The sandbox allows writing only')
   })
 
+  it('ask once for packages, and never again after "Always allow"', async () => {
+    const p = k.project({}), install = (n: string) => shell(`python -m pip install --quiet --dry-run ${n}`)
+    k.plays(install('six'), install('idna'), shell('npm install -g nothing-of-this'), say('Done.'))
+    const id = start(p.id), first = await waiting(id)
+    expect(first.ask).toMatchObject({ reasons: ['It may install software.'], always: 'packages' })
+    k.brain.reply({ id: first.ask!.id, decision: 'always' })
+    // The second package needs no answer. A package for the whole PC still does, and offers no "Always allow".
+    await k.app.waitFor(() => k.tools(id).some((t) => t.ask && t.ask.id !== first.ask!.id), 40_000)
+    const third = await waiting(id)
+    expect([third.target, third.ask!.always]).toEqual(['npm install -g nothing-of-this', undefined])
+    k.brain.reply({ id: third.ask!.id, decision: 'deny' })
+    await k.ended(id)
+    expect(k.tools(id).map((t) => t.status)).toEqual(['done', 'done', 'denied'])
+    expect(k.brain.projects().find((x) => x.id === p.id)!.packages).toBe('always')
+    const log = k.brain.errorLog(id, ['Zorqel test'])
+    expect(log).toContain('Command: npm install …')
+    expect(log).toContain('Refused by the user or a rule')
+    expect(log).not.toContain('nothing-of-this')
+    expect(log).not.toContain(p.folder)
+  })
+
+  // Issue 1 on GitHub: the program could not install pygame by itself and then waited ten minutes for the Enter key.
+  it('do not wait for a key that nobody can press, and say how packages are installed', async () => {
+    const p = k.project({ 'game.py': "import sys\nprint('ERROR: No matching distribution found for pygame')\nprint('Please run this command yourself:  pip install pygame')\ninput('Press Enter to exit...')\n" }), began = Date.now()
+    k.plays(shell('python game.py'), say('Done.'))
+    const id = start(p.id)
+    await k.ended(id)
+    expect(Date.now() - began).toBeLessThan(30_000)
+    const { output } = k.tools(id)[0]!
+    expect(output).toContain('nobody can type here')
+    expect(output).toContain('python -m pip install')
+    expect(output).not.toContain('Stopped by Zorqel after')
+  })
+
   it('have no internet, and a web site needs a yes each time', async () => {
     const p = k.project({}), net = 'python -c "import socket; socket.create_connection((\'example.com\', 443), 5)"'
     k.plays(shell(net), { tool: 'shell', args: { command: 'echo reached', internet: ['https://Example.com/x'] } }, { tool: 'shell', args: { command: 'echo no', internet: ['192.168.1.1'] } }, say('Done.'))
@@ -85,5 +119,5 @@ it('file tools of the engine follow the same folder limits', async () => {
 it('the engine can never use its own command tool', () => {
   const effect = (action: string) => RULES.findLast((r) => r.action === action || r.action === '*')!.effect
   expect([effect('shell'), effect('command'), effect('task'), effect('webfetch')]).toEqual(['deny', 'ask', 'deny', 'deny'])
-  expect(decide({ action: 'engine_shell', resources: [], tool: 'engine_shell', input: { command: 'x' }, files: null, outside: false }, '.', { edits: 'always', shell: 'always', commands: ['x'] }, true).effect).toBe('deny')
+  expect(decide({ action: 'engine_shell', resources: [], tool: 'engine_shell', input: { command: 'x' }, files: null, outside: false }, '.', { edits: 'always', shell: 'always', packages: 'always', commands: ['x'] }, true).effect).toBe('deny')
 })

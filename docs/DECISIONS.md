@@ -516,3 +516,13 @@ The owner's tasks Test1 and Test2 with a local model showed three faults of Zorq
 - **The number.** The owner decided that the first public version is 0.1.0-beta.
 - **GitHub's machines** may not have the sandbox. The check asks first, and says openly when tests that need it did not run.
 - **Licences.** OpenCode's download for Windows has no list of the packages inside it. So Zorqel adds OpenCode's own list from the source of the same version, and the licences of Bun and ripgrep. Update them together with OpenCode.
+
+## D39. Version 0.1.1-beta: the first reports (2026-12-30)
+
+- **Programs that ask for a key** hung until the time limit, because their input stayed open and nobody can type. The input of a command is closed now. A program under test in a window or as a website has its own way in and is not touched.
+- **Packages have a permission of their own.** Before the sandbox, every installation asked, also with "Always allow". Now packages that stay in the project and come from the known sites follow their own permission, with "Ask" as the default. Checked by a list of package managers and against options that lead elsewhere (`-g`, `--prefix`, `--index-url`, addresses). Risk that stays: while the sites are open, a harmful package could send files of the project there.
+- **The error log is made from lists of what may be in it,** not of what must not. Only known programs, kinds of errors, messages and packages appear. A test plants private data in every place that reaches it.
+- **Updates.** Zorqel's own small updater instead of `electron-updater`, because it needs one request, one download and one check. It asks GitHub for the newest release once a day, which can be turned off, compares name, address, size and SHA-256, and installs only after a click, when no task runs and everything is closed. The checksum comes from GitHub as well, so it is no protection against somebody who controls the repository. A signature would be.
+- **The logo** is the owner's registered one. Only its Z is used, cut out and not redrawn. It is not under the MIT licence, and README says so. Without the sidebar, a narrow strip with the logo and the button stays, so it can always be shown again, and it shows when Brain waits for an answer.
+- **The clean test (D36) is gone.** The owner found two sandboxes with similar names confusing, and nobody had ever run it in a real Windows Sandbox. MXC is the only sandbox now. The uninstaller still offers to turn Windows Sandbox off again where 0.1.0 turned it on. "Copy report" in the sandbox settings is gone too. What it was good for, the parts that do not work, is in the error log.
+- **Not tested:** a real update from one published version to the next. That is possible only with the version after this one.

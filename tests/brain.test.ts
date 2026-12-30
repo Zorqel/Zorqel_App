@@ -44,7 +44,7 @@ function project(mode: 'ask' | 'edits' | 'list' = 'edits', files: Record<string,
   mkdirSync(folder)
   for (const [f, text] of Object.entries(files)) { mkdirSync(path.dirname(path.join(folder, f)), { recursive: true }); writeFileSync(path.join(folder, f), text) }
   const p = brain.addProject({ folder, localOnly: false })
-  const rules: Rules = { edits: mode === 'ask' ? 'ask' : 'always', shell: 'ask', commands }
+  const rules: Rules = { edits: mode === 'ask' ? 'ask' : 'always', shell: 'ask', packages: 'ask', commands }
   brain.updateProject({ id: p.id, ...rules })
   return { id: p.id, folder, read: (f: string) => readFileSync(path.join(folder, f), 'utf8'), has: (f: string) => existsSync(path.join(folder, f)) }
 }

@@ -281,7 +281,11 @@ export const MIGRATIONS: string[] = [
   // What the user decided or ordered during a task, sites that are always allowed, and which files a visual test saw.
   `ALTER TABLE tasks ADD COLUMN rules TEXT NOT NULL DEFAULT '[]';
   ALTER TABLE projects ADD COLUMN sites TEXT NOT NULL DEFAULT '[]';
-  ALTER TABLE tryouts ADD COLUMN files TEXT NOT NULL DEFAULT '{}';`
+  ALTER TABLE tryouts ADD COLUMN files TEXT NOT NULL DEFAULT '{}';`,
+  // Packages for the project got a permission of their own.
+  "ALTER TABLE projects ADD COLUMN packages TEXT NOT NULL DEFAULT 'ask';",
+  // The clean test in Windows Sandbox was removed.
+  "DELETE FROM settings WHERE key = 'clean';"
 ]
 
 export type Row = Record<string, any>

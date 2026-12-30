@@ -21,7 +21,7 @@ a { color: var(--accent); }
 .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 .danger { color: var(--bad); } .ghost { background: none; border-color: transparent; padding: 4px 7px; } .ghost:hover:not(:disabled) { background: var(--sunk); border-color: transparent; }
 .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; flex: none; }
-.mark { width: 26px; height: 26px; fill: var(--ink); } .mark .slash { fill: var(--accent); }
+.mark { width: 30px; height: 30px; object-fit: contain; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .hint { color: var(--soft); font-size: 13px; } .mono { font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; } .label { font-size: 13px; font-weight: 600; margin-top: 8px; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .grow { flex: 1; } .empty { color: var(--soft); padding: 6px 10px; }
@@ -30,7 +30,9 @@ a { color: var(--accent); }
 
 .app { display: flex; height: 100%; }
 .side { width: 264px; flex: none; display: flex; flex-direction: column; gap: 8px; padding: 14px 10px; background: var(--sunk); border-right: 1px solid var(--line); }
-.brand { display: flex; align-items: center; gap: 9px; padding: 0 6px 6px; font-size: 18px; font-weight: 650; }
+.brand { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 6px 8px; }
+.side[hidden] { display: none; } .rail { flex: none; width: 52px; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 14px 0; background: var(--sunk); border-right: 1px solid var(--line); }
+.toggle { position: relative; padding: 6px 8px; } .toggle .icon { width: 18px; height: 18px; } .rail .dot { position: absolute; right: 2px; top: 2px; }
 .new { text-align: left; font-weight: 600; } .search { position: relative; display: block; } .search .icon { position: absolute; left: 10px; top: 10px; color: var(--soft); } .search input { padding-left: 34px; }
 .lists { flex: 1; overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 6px 0; }
 .lists h2 { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; font-weight: 600; color: var(--soft); padding: 0 10px 3px; }
@@ -110,4 +112,4 @@ dialog { width: min(500px, calc(100vw - 40px)); max-height: calc(100vh - 60px); 
 .checks { display: grid; gap: 7px; margin: 8px 0; } .checks li { border-left: 3px solid var(--line); padding-left: 10px; overflow-wrap: anywhere; } .checks .met { border-color: var(--accent); } .checks .met strong { color: var(--accent); } .checks .not_met { border-color: var(--bad); } .checks .not_met strong { color: var(--bad); } .checks strong { font-size: 12.5px; margin-right: 4px; } .tryout h3 { font-size: 13px; margin: 8px 0 4px; }
 .choice { display: grid; gap: 9px; } .choice legend { font-weight: 600; } .choice label.check { align-items: start; font-weight: 400; } .choice label > span { display: grid; gap: 2px; justify-items: start; } .choice input[type=radio] { width: auto; margin-top: 5px; accent-color: var(--accent); }
 .setup-list { display: grid; gap: 12px; margin: 10px 0; } .setup-list li { border: 1px solid var(--line); border-left-width: 3px; border-radius: 8px; padding: 10px 14px; display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; } .setup-list li > p, .setup-list li > .row, .setup-list li > button { grid-column: 1 / -1; justify-self: start; } .setup-list .ready { border-left-color: var(--accent); } .setup-list .action { border-left-color: var(--bad); } .setup-list .row { flex-wrap: nowrap; align-items: start; }
-.clean-off { border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; display: grid; gap: 10px; } .clean-off h3 { font-size: 15px; }
+.update { display: grid; gap: 2px; text-align: left; margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 8px; background: transparent; } .update span { font-size: 13px; } .notes-text { max-height: 260px; white-space: pre-wrap; }

@@ -3,9 +3,8 @@ import { agentContext } from '../../shared/setup'
 import type { AppEvent, BrainProject, ChangedFile, Connection, FileDiff, McpServer, Model, Panel, Rules, SandboxStatus, Settings, Speed, StartCheck, Step, Task, TaskType, ToolStep, TroubleRule, UndoResult } from '../../shared/types'
 import { call, formatContext, formatCost, formatCount, formatTime } from './api'
 import { NotesDialog, Suggestions, TYPES } from './Learning'
-import { copy, Markdown } from './markdown'
+import { Markdown } from './markdown'
 import { DecisionCard, FinalPanel, HelpPicker, Parts, PHASE, RescuePanel } from './Rescue'
-import { CleanButton } from './Clean'
 import { ModelOptions, pickable } from './Settings'
 import { SetupGuard } from './Setup'
 import { Pictures, TryoutPanel } from './Tryout'
@@ -131,11 +130,11 @@ function ProjectSettings({ project, onClose, reload }: { project: BrainProject; 
   if (removing) return <Confirm title="Remove project" text={`Remove "${project.name}" and its tasks from Zorqel? The files in the folder stay as they are now, and you can no longer undo changes in it.`} action="Remove" onClose={onClose} onYes={() => void run(async () => { await call('brain.removeProject', project.id); await reload(true) })} />
   return (
     <Dialog title="Project settings" wide onClose={onClose}>
-      <form onSubmit={(e) => { e.preventDefault(); void run(async () => { await call('brain.updateProject', { id: p.id, name: p.name, edits: p.edits, shell: p.shell, localOnly: p.localOnly, commands: p.commands, sites: p.sites }); await reload(false); onClose() }) }}>
+      <form onSubmit={(e) => { e.preventDefault(); void run(async () => { await call('brain.updateProject', { id: p.id, name: p.name, edits: p.edits, shell: p.shell, packages: p.packages, localOnly: p.localOnly, commands: p.commands, sites: p.sites }); await reload(false); onClose() }) }}>
         <label>Name<input value={p.name} maxLength={200} onChange={(e) => setP({ ...p, name: e.target.value })} /></label>
         <p className="hint mono">{p.folder}</p>
-        <div className="grid">{(['edits', 'shell'] as const).map((k) => <label key={k}>{k === 'edits' ? 'Change files' : 'Run commands'}<select value={p[k]} onChange={(e) => setP({ ...p, [k]: e.target.value as Rules['edits'] })}><option value="ask">Ask</option><option value="always">Always allow</option></select></label>)}</div>
-        <p className="hint">Zorqel always asks when it notices that a step may delete files, reach outside the folder, install software, push code or use the network. It recognises common commands, but it cannot see what a script does.</p>
+        <div className="grid">{(['edits', 'shell', 'packages'] as const).map((k) => <label key={k}>{{ edits: 'Change files', shell: 'Run commands', packages: 'Install packages' }[k]}<select value={p[k]} onChange={(e) => setP({ ...p, [k]: e.target.value as Rules['edits'] })}><option value="ask">Ask</option><option value="always">Always allow</option></select></label>)}</div>
+        <p className="hint">Zorqel always asks when it notices that a step may delete files, reach outside the folder, install software on your PC, push code or use the network. Packages go only into this project and run only in the sandbox, but a harmful one could send files of the project away while it is installed. Zorqel recognises common commands, but it cannot see what a script does.</p>
         {p.shell === 'ask' && <fieldset><legend>Commands that may run without asking</legend>
           {p.commands.length ? <ul className="commands">{p.commands.map((c) => <li key={c}><code>{c}</code><button type="button" className="ghost" aria-label={`Remove ${c}`} onClick={() => setP({ ...p, commands: p.commands.filter((x) => x !== c) })}><Icon name="close" /></button></li>)}</ul> : <p className="hint">None yet. Only an exact match runs without asking.</p>}
           <span className="row nowrap"><input aria-label="Command to add" className="mono" value={command} placeholder="npm test" onChange={(e) => setCommand(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } }} /><button type="button" disabled={!command.trim()} onClick={add}>Add</button></span>
@@ -209,7 +208,6 @@ export function BrainView({ brain, connections, models, servers, speeds, setting
         <h1>{task?.title ?? 'New task'}</h1><span className="tag" title={project.folder}>{project.name}</span>{project.localOnly && <span className="tag allowed">Local only</span>}
         <span className="hint total" title={`Tokens in the main model's last request and reply, and the most it can take.${u && u.input !== null && u.output !== null ? ` The whole task: ${formatCount(u.input)} in, ${formatCount(u.output)} out.` : ''}`}>{[formatContext(task?.context ?? null, model ? agentContext(model) : null), task?.cloud ? (u && u.cost !== null ? `≈ ${formatCost(u.cost)}` : 'cost unknown') : null].filter(Boolean).join(' · ')}</span>
         <button type="button" className="ghost" title={project.folder} onClick={() => void run(() => call('brain.openFolder', project.id))}><Icon name="folder" /> Open folder</button>
-        <CleanButton project={project} projects={brain.projects} />
         {task && <button type="button" className="ghost" title="Save the whole task as a text file: messages, thinking, commands, reports and the log" onClick={() => void run(() => call('brain.export', task.id))}>Export</button>}
         {task && !running && <button type="button" className="ghost" aria-label="Delete task" title="Delete task" onClick={() => setDeleting(true)}><Icon name="trash" /></button>}
       </header>
@@ -218,7 +216,7 @@ export function BrainView({ brain, connections, models, servers, speeds, setting
           {!task ? <div className="welcome"><Mark /><h2>What should be done in {project.name}?</h2><p>{rules(project)}. You can change this under Tools, next to the message box.</p></div>
             : <ol className="steps" aria-label="Activity">{steps.map((s) => <StepRow key={s.id} step={s} />)}{running && <li><Live speed={speeds[task.id] ?? null} state={task.decision ? 'Waits for your decision' : task.pausing ? 'Pausing after this step' : task.phase && task.phase !== 'working' ? PHASE[task.phase] : undefined} /></li>}</ol>}
         </div>
-        {task && (task.plan.length > 0 || task.changes.length > 0 || task.review === 'open' || !!task.rescue || task.parts.length > 0 || !!panel?.rescues.list.length || !!panel?.final || !!panel?.tryout || !!panel?.suggestions.length || !!panel?.troubles.length) && <Results key={task.id} task={task} running={running} panel={panel} />}
+        {task && (!running || task.plan.length > 0 || task.changes.length > 0 || task.review === 'open' || !!task.rescue || task.parts.length > 0 || !!panel?.rescues.list.length || !!panel?.final || !!panel?.tryout || !!panel?.suggestions.length || !!panel?.troubles.length) && <Results key={task.id} task={task} running={running} panel={panel} />}
       </div>
       <div className="composer-wrap">
         {task?.decision && <DecisionCard key={task.decision.id} task={task} decision={task.decision} models={models} connections={connections} />}
@@ -287,7 +285,8 @@ function Approval({ step, project, servers, reload }: { step: ToolStep; project:
   const reply = (decision: 'once' | 'always' | 'deny') => void run(async () => { await call('brain.reply', { id: ask.id, decision, ...(note.trim() ? { note: note.trim() } : {}) }); if (decision === 'always') setTimeout(() => void reload(), 300) })
   const covers = ask.always === 'edits' ? `all changes to files in ${project.name}, but Zorqel still asks before it deletes one or leaves the folder`
     : ask.always === 'sites' ? `${step.tool === 'find_pictures' ? 'searching and getting pictures from Wikimedia Commons' : 'getting files from this web site'} in ${project.name}. You can take it back in the project settings`
-    : ask.always === 'shell' ? `all commands in ${project.name}, but Zorqel still asks when it notices that one deletes, installs, pushes, uses the network or leaves the folder`
+    : ask.always === 'packages' ? `packages for ${project.name} from sites such as PyPI and npm. They stay in this project and run only in the sandbox, but a harmful one could send files of the project away`
+    : ask.always === 'shell' ? `all commands in ${project.name}, but Zorqel still asks when it notices that one deletes, installs software on your PC, pushes, uses the network or leaves the folder`
     : `all tools of ${servers.find((s) => s.id === ask.always)?.name ?? 'this server'}, in every chat and task`
   const command = step.tool === 'shell' || step.tool === 'start_test'
   return (
@@ -372,21 +371,21 @@ function Records({ task, panel }: { task: Task; panel: Panel }) {
         {usd && <p className="hint">This task ≈ {formatCost(spend.task.usd)} of {formatCost(spend.limits.taskUsd)}. Today ≈ {formatCost(spend.day.usd)} of {formatCost(spend.limits.dayUsd)}.</p>}
         {unpriced && <p className="hint">Without a known price: {formatCount(spend.task.tokens)} of {formatCount(spend.limits.taskTokens)} tokens for this task.</p>}</section>}
       {task.state !== 'running' && task.state !== 'waiting' && <label className="kind">Kind of task, for the progress page<select value={task.type} onChange={(e) => void run(() => call('brain.setType', { taskId: task.id, type: e.target.value as TaskType }))}>{Object.entries(TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>}
-      {panel.log.length > 0 && <CallLog log={panel.log} />}
+      <ExportErrors task={task.id} />
       {sources.length > 0 && <details className="hint"><summary>Models that took part ({sources.length})</summary><ul>{sources.map((s, i) => <li key={i}>{s.model} at {s.host}: {s.calls} {s.calls === 1 ? 'call' : 'calls'} as {s.roles.map((r) => ROLES[r] ?? r).join(' and ')}.</li>)}</ul></details>}
     </>
   )
 }
 
-const OUTCOME: Record<string, string> = { ok: 'done', stopped: 'stopped', limit: 'not sent, spending limit' }
-/** What happened between Zorqel and the models, with the provider's own words when something failed. */
-function CallLog({ log }: { log: Panel['log'] }) {
-  const [copied, setCopied] = useState(false)
-  const line = (c: Panel['log'][number]) => `${new Date(c.at).toLocaleTimeString()} ${c.model}, ${ROLES[c.role] ?? c.role}: ${OUTCOME[c.outcome] ?? 'failed'}, ${formatTime(c.ms)}${c.input === null ? '' : `, ${formatCount(c.input)} in${c.cached ? ` (${formatCount(c.cached)} read before)` : ''}, ${formatCount(c.output ?? 0)} out`}`
-  const failed = log.filter((c) => c.detail).length
+/** For a report on GitHub. The file is made from lists of what may be in it, so nothing of the user can be. */
+function ExportErrors({ task }: { task: string }) {
+  const [saved, setSaved] = useState(false)
+  const { busy, error, run } = useAction()
   return (
-    <details className="hint log-list"><summary>Log ({log.length} calls{failed ? `, ${failed} failed` : ''})</summary>
-      <button type="button" onClick={() => void copy(log.map((c) => line(c) + (c.detail ? `\n    ${c.detail}` : '')).reverse().join('\n')).then((ok) => { setCopied(ok); setTimeout(() => setCopied(false), 1500) })}>{copied ? 'Copied' : 'Copy the log'}</button>
-      <ul>{log.map((c) => <li key={c.id} className={c.detail ? 'bad' : undefined}>{line(c)}{c.detail && <code>{c.detail}</code>}</li>)}</ul></details>
+    <div className="hint">
+      <button type="button" disabled={busy} title="Only errors of Zorqel, the model and the commands. Without your messages, file names, code, addresses and keys." onClick={() => void run(async () => { setSaved(false); setSaved(!!(await call('brain.errors', task))) })}>Export error logs</button>
+      {saved && <span role="status"> Saved</span>}
+      <ErrorText text={error} />
+    </div>
   )
 }

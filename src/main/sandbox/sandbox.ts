@@ -169,7 +169,8 @@ export class Sandbox {
         // Node looks at every parent folder of a file, and the user folder is closed.
         ...(insideFolder(homedir(), spec.folder) || tools.path.some((t) => existsSync(path.join(t, 'node.exe')) && insideFolder(homedir(), t)) ? { NODE_OPTIONS: '--preserve-symlinks --preserve-symlinks-main' } : {}),
         ...tkinter(tools.path),
-        ...(proxy ? { NODE_USE_ENV_PROXY: '1' } : {})
+        // Without a network, trying again only costs time.
+        ...(proxy ? { NODE_USE_ENV_PROXY: '1' } : { PIP_RETRIES: '0', npm_config_fetch_retries: '0' })
       },
       filesystem: { readwritePaths: [spec.folder, box], readonlyPaths: [...tools.read, relay, ...gitFolders(spec.folder)] },
       network: proxy ? { egress: { default: 'deny' }, ingress: { default: 'allow', hostLoopback: 'allow' }, runtimeConfig: { networkProxy: proxy } } : { egress: { default: 'deny' }, ingress: { default: 'deny', hostLoopback: 'deny' } },

@@ -19,6 +19,7 @@
 !macro removeZorqelData
   ; Packages and temporary files that Zorqel made for its tests. They are of no use without Zorqel.
   RMDir /r "${ZORQEL_DATA}\data\sandbox"
+  ; Left by version 0.1.0, which could also turn on Windows Sandbox.
   RMDir /r "${ZORQEL_DATA}\data\clean"
   ; Only when Zorqel turned it on. Other programs or the user may need it by now, so this is a question too.
   ${if} ${FileExists} "${ZORQEL_DATA}\data\windows-sandbox-by-zorqel.txt"

@@ -148,7 +148,9 @@ export interface McpServer {
   tools: { name: string; description: string }[]
 }
 
-export interface Settings { theme: 'system' | 'light' | 'dark'; defaultModel: string | null; enterSends: boolean; brain: BrainSettings }
+/** progress: a part of 1 while it is downloaded. ready: it is downloaded and checked. */
+export interface UpdateState { current: string; auto: boolean; checkedAt: number | null; found: { version: string; size: number; notes: string; page: string } | null; progress: number | null; ready: boolean; error: string }
+export interface Settings { theme: 'system' | 'light' | 'dark'; defaultModel: string | null; enterSends: boolean; /** The left sidebar is shown. */ sidebar: boolean; brain: BrainSettings }
 
 export interface TestResult { ok: boolean; message: string; modelCount?: number; /** How long the server took to answer. */ ms?: number }
 
@@ -167,7 +169,7 @@ export type AppEvent =
   | { type: 'step'; taskId: string; step: Step }
   | { type: 'panel'; panel: Panel }
   | { type: 'projects' }
-  | { type: 'clean'; run: CleanRun }
+  | { type: 'update'; state: UpdateState }
   | { type: 'sandbox'; status: SandboxStatus }
   | { type: 'tool'; id: ToolId; done: number; total: number }
   | { type: 'step_delta'; taskId: string; stepId: number; at: number; text: string }
@@ -199,6 +201,8 @@ export interface ApprovalRequest {
 export interface Rules {
   edits: Exclude<Permission, 'here'>
   shell: Exclude<Permission, 'here'>
+  /** Packages that stay in the project's own folders, from the known package sites. */
+  packages: Exclude<Permission, 'here'>
   /** Exact commands that may run without asking. */
   commands: string[]
 }
@@ -335,15 +339,6 @@ export interface Tryout {
   looked: string | null
   pictures: { id: number; note: string }[]
 }
-/** One test of a finished program on a clean Windows. */
-export interface CleanRun {
-  projectId: string; file: string; state: 'copying' | 'booting' | 'running' | 'closing' | 'finished' | 'failed'; /** It stays open until the user ends it. */ stay: boolean; at: number
-  windows: string; started: boolean; running: boolean; exit: number | null; windowTitles: string[]; installed: string[]; problems: string[]
-  /** As data addresses. */
-  pictures: string[]
-  verdict: string
-}
-export interface CleanInfo { /** false: this Windows does not have Windows Sandbox. */ offered: boolean; on: boolean; /** Turned on, and Windows was not restarted since. */ restart: boolean; lacks: string | null; files: string[]; /** The file that waited for the restart. */ waiting: string | null; run: CleanRun | null; /** Another project is being tested. */ elsewhere: boolean }
 export interface SandboxLimits { /** For one command. */ minutes: number; memoryMb: number; processes: number }
 /** unknown: not checked yet. off: it cannot be used, so nothing can run. */
 export interface SandboxStatus { state: 'unknown' | 'ready' | 'off'; reason: string; /** Where it failed. notice: the user has not read the notice yet. */ part?: 'notice' | 'files' | 'support' | 'test' }
@@ -352,7 +347,7 @@ export type ToolId = 'python' | 'node' | 'git'
 /** pc: the user installed it. zorqel: Zorqel got it for the user, in its own folder. */
 export interface ToolState { id: ToolId; name: string; version: string; by: string; from: string; size: number; about: string; where: 'pc' | 'zorqel' | 'none'; busy: boolean }
 export interface SetupItem {
-  id: 'windows' | 'support' | 'once' | 'test' | 'extra'; name: string; state: 'ready' | 'action' | 'optional' | 'unsupported'; text: string
+  id: 'windows' | 'support' | 'once' | 'test'; name: string; state: 'ready' | 'action' | 'unsupported'; text: string
   /** One button that helps, and what it does. */
   fix?: { id: 'update' | 'repair'; label: string; about: string }
 }

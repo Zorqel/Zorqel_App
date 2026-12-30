@@ -23,7 +23,6 @@ Zorqel is free and open source (MIT). There is no account, no subscription and n
 | **Spending limits** | Per task and per day. At the limit, cloud calls stop and a local model continues alone. |
 | **Step mode** | A planner splits a hard task into small tested steps. |
 | **Project notes** | After a fix that tests confirmed, the model writes a short lesson. Later tasks get the few that fit. |
-| **Clean test** | On Windows Pro, Enterprise and Education: tries a finished program on a new, empty Windows. |
 | **Ready-made tools** | Files, Git, browser, web search, Python, Blender, ComfyUI and more. All free, and off until you turn them on. |
 
 ![Approving a change](docs/images/brain-approval.png)
@@ -36,7 +35,6 @@ The replies in these pictures are scripted, so that they show no private data. T
 |---|---|
 | **Chat, and Brain that only writes files** | Windows 10 or 11, 64-bit Intel or AMD |
 | **Brain that also runs and tests its work** | **Windows 11, version 24H2 or newer, with current updates.** Home is enough. |
-| **Clean test (optional)** | Windows 11 Pro, Enterprise or Education with Windows Sandbox turned on |
 | **Space** | About 1 GB |
 | **A model** | Your own server, or an API key. For Brain, one that supports tools, with 16,000 tokens of context or more. |
 
@@ -44,10 +42,10 @@ Without the sandbox, Brain can write files but never runs anything. Zorqel then 
 
 ## Install
 
-1. Download `Zorqel-Setup-0.1.0-beta.exe` from the Releases page.
+1. Download `Zorqel-Setup-0.1.1-beta.exe` from the Releases page.
 2. Windows will probably warn you: "Windows protected your PC". The installer has no paid signature. Compare its SHA-256 with the one on the release page:
    ```powershell
-   Get-FileHash .\Zorqel-Setup-0.1.0-beta.exe
+   Get-FileHash .\Zorqel-Setup-0.1.1-beta.exe
    ```
    If it matches, choose **More info**, then **Run anyway**.
    On PCs where **Smart App Control** is on, Windows can block unsigned programs without this choice. Do not turn it off only for Zorqel.
@@ -104,8 +102,8 @@ We read the official terms of the providers on 28 December 2026 with this in min
 - **Costs are estimates.** Set a limit at your provider as well. Zorqel's limits cover Brain, not Chat.
 - **Removing secrets is not perfect.** Zorqel skips `.env` files and keys, and removes secrets it recognises before a cloud call.
 - **Small models struggle** with hard coding tasks.
-- **Windows only.** Nothing syncs between PCs, and there are no automatic updates.
-- **Tested by one person** on one laptop with Windows 11 Pro, a local model, Google Gemini, OpenAI and DeepSeek. Windows Home, a new Windows without developer tools, the Clean test in a real Windows Sandbox, Anthropic, Mistral and OpenRouter have not been tried yet.
+- **Windows only.** Nothing syncs between PCs.
+- **Tested by one person** on one laptop with Windows 11 Pro, a local model, Google Gemini, OpenAI and DeepSeek. Windows Home, a new Windows without developer tools, Anthropic, Mistral and OpenRouter have not been tried yet.
 
 ## Privacy, security, help
 
@@ -130,5 +128,7 @@ All other packages and their full licence texts are in [THIRD_PARTY_NOTICES.md](
 ## Licence
 
 Zorqel itself is under the [MIT licence](LICENSE).
+
+**The logo is not.** The Zorqel logo and the Z (`build/logo.png`, `build/icon.*`, `src/renderer/src/logo.png`, and pictures of them) are a registered logo of Zorqel Digital. All rights reserved. You may show them when you write about Zorqel. If you publish a changed version of the app, use another name and logo.
 
 Zorqel is an independent project. It is not made, sponsored or approved by any of the companies named here. Their names belong to them.

@@ -4,7 +4,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, safeStorag
 import { schemas, type Channel, type Payload, type Reply, type Results } from '../shared/ipc'
 import { BRAIN_DEFAULTS, sandboxLimits } from '../shared/brain'
 import type { AppEvent, Settings } from '../shared/types'
-import { Brain } from './brain/brain'
+import { Brain, isOwnRule } from './brain/brain'
 import { OpenCodeEngine } from './brain/opencode'
 import { Chats } from './chats'
 import { Connections } from './connections'
@@ -18,8 +18,8 @@ import { createPreview, isAppUrl, lockNavigation, registerSchemes, secureSession
 import { Sandbox } from './sandbox/sandbox'
 import { Setup } from './setup/setup'
 import { Toolbox } from './setup/toolbox'
-import { CleanTest } from './clean/clean'
-import { realMachine } from './clean/machine'
+import { readWindows } from './setup/windows'
+import { FEED, Updater } from './update'
 import { Vault } from './vault'
 
 const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL
@@ -66,14 +66,16 @@ async function start(): Promise<void> {
   toolbox.onProgress = (id, done, total) => emit({ type: 'tool', id, done, total })
   sandbox.extra = () => toolbox.paths()
   const setup = new Setup(db, sandbox, toolbox, app.getVersion())
-  const clean = new CleanTest(db, realMachine, path.join(data, 'clean'), (run) => emit({ type: 'clean', run }))
   const brain = new Brain(db, connections, gateway, new OpenCodeEngine(engine, path.join(data, 'engine')), data, emit, undefined, () => settings().brain, mcp, sandbox, hiddenPage, undefined, toolbox)
+  // Only a build for development may look somewhere else, for its tests.
+  const feed = app.isPackaged ? undefined : process.env.ZORQEL_TEST_FEED, updater = new Updater(db, app.getVersion(), path.join(data, 'updates'), fetch, feed ? { latest: `${feed}/latest`, files: `${feed}/`, page: FEED.page } : FEED)
+  updater.onChange = (state) => emit({ type: 'update', state })
   connections.onChange = () => emit({ type: 'models' })
 
   const settings = (): Settings => {
     const saved = db.get("SELECT value FROM settings WHERE key = 'app'")
     const own = saved ? JSON.parse(saved.value) : {}
-    return { theme: 'system', defaultModel: null, enterSends: true, ...own, brain: { ...BRAIN_DEFAULTS, ...own.brain } }
+    return { theme: 'system', defaultModel: null, enterSends: true, sidebar: true, ...own, brain: { ...BRAIN_DEFAULTS, ...own.brain } }
   }
   nativeTheme.themeSource = settings().theme
   const saveFile = async (name: string, extension: string, text: string): Promise<string | null> => {
@@ -128,7 +130,7 @@ async function start(): Promise<void> {
     'mcp.presets': () => listPresets(),
     'mcp.usePreset': (p) => mcp.usePreset(p),
     'tools.permit': (p) => {
-      if (p.group === 'edits' || p.group === 'shell') brain.permit(p.group, p.mode, p.scope, p.projectId)
+      if (isOwnRule(p.group)) brain.permit(p.group, p.mode, p.scope, p.projectId)
       else mcp.permit(p.group, p.mode, p.scope)
       chats.recheck()
       brain.recheck()
@@ -175,33 +177,30 @@ async function start(): Promise<void> {
     'brain.exportProgress': (p) => saveFile(`zorqel-progress-${p}.csv`, 'csv', `\ufeff${brain.learning.exportProgress(p)}`),
     'brain.resetProgress': (p) => brain.learning.reset(p),
     'brain.progress': (p) => brain.learning.progress(p.type),
+    'brain.errors': async (p) => {
+      const w = await readWindows(), s = sandbox.status
+      return saveFile(`zorqel-errors-${new Date().toISOString().slice(0, 10)}.md`, 'md', brain.errorLog(p, [`Zorqel ${app.getVersion()}`, ...(await setup.problems()), w ? `Windows ${w.release}, build ${w.build}.${w.revision}, ${w.edition}` : 'Windows: not known', `Sandbox: ${s.state}${s.part ? ` (${s.part})` : ''}`]))
+    },
     'brain.export': (p) => saveFile(`zorqel-task-${new Date().toISOString().slice(0, 10)}.md`, 'md', brain.toMarkdown(p)),
     'brain.askNow': (p) => brain.askNow(p),
     'brain.takeBack': (p) => brain.takeBack(p),
     'brain.stop': (p) => brain.stop(p),
     'brain.openFolder': async (p) => { const error = await shell.openPath(brain.project(p).folder); if (error) throw new Error('The folder could not be opened.') },
     'brain.picture': (p) => brain.tryouts.picture(p),
-    'clean.offered': () => realMachine.offered(),
-    'clean.info': (p) => clean.info(brain.project(p)),
-    'clean.ready': () => clean.ready(),
-    'clean.forget': () => clean.forget(),
-    'clean.pick': async (p) => {
-      const { folder } = brain.project(p), full = (await dialog.showOpenDialog(window!, { title: 'Choose a finished program in the project', defaultPath: folder, properties: ['openFile'], filters: [{ name: 'Programs and pages', extensions: ['exe', 'msi', 'html', 'htm'] }] })).filePaths[0]
-      if (!full) return null
-      const file = path.relative(folder, full)
-      if (file.startsWith('..') || path.isAbsolute(file)) throw new Error('Choose a file in the project folder.')
-      return file.replaceAll('\\', '/')
+    'update.get': () => updater.state(),
+    'update.check': () => updater.check(),
+    'update.auto': (p) => { updater.setAuto(p); return updater.state() },
+    'update.download': () => updater.download(),
+    'update.install': async () => {
+      if (brain.isRunning()) throw new Error('A task is running. Let it finish or stop it first.')
+      await updater.prepare()
+      app.quit()
     },
-    // The uninstaller looks for this file, and only then offers to turn the feature off again.
-    'clean.turnOn': (p) => clean.turnOn(p.projectId, p.file, () => writeFileSync(path.join(data, 'windows-sandbox-by-zorqel.txt'), 'Zorqel turned on Windows Sandbox when the user asked for it.\n')),
-    'clean.start': (p) => clean.start(brain.project(p.projectId), p.file, p.stay),
-    'clean.stop': () => clean.stop(),
     'sandbox.status': () => sandbox.check(),
     'setup.get': () => setup.state(),
     'setup.accept': () => setup.accept(),
     'setup.check': () => setup.check(),
     'setup.repair': () => { if (brain.isRunning()) throw new Error('A task is running. Stop it first.'); return setup.repair() },
-    'setup.report': () => setup.report(),
     'setup.update': async () => { await shell.openExternal('ms-settings:windowsupdate') },
     'setup.addTool': async (p) => { await toolbox.get(p); return setup.state() },
     'setup.removeTool': (p) => { if (brain.isRunning()) throw new Error('A task is running. Stop it first.'); toolbox.remove(p); return setup.state() },
@@ -255,11 +254,13 @@ async function start(): Promise<void> {
     closing = true
     event.preventDefault()
     chats.stopAll()
-    void Promise.race([Promise.all([mcp.stopAll(), brain.dispose(), clean.dispose()]), new Promise((r) => setTimeout(r, 7000))]).then(() => { db.close(); app.quit() })
+    void Promise.race([Promise.all([mcp.stopAll(), brain.dispose()]), new Promise((r) => setTimeout(r, 7000))]).then(() => { updater.dispose(); db.close(); updater.finish(); app.quit() })
   })
   await window.loadURL(devUrl ?? `${APP_ORIGIN}/index.html`)
   mcp.startEnabled()
   sandbox.tidy()
   void setup.begin()
+  // Tests switch this off, so they never ask GitHub.
+  if (!app.commandLine.hasSwitch('no-update-check')) updater.watch()
   await brain.init()
 }

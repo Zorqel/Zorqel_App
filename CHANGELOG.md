@@ -1,5 +1,15 @@
 # Changes
 
+## 0.1.1-beta
+
+- **Update from the app.** A button in the sidebar shows a new version. Zorqel downloads and checks it, and installs it after your click. If you have 0.1.0-beta, get this version from the release page one last time.
+- **"Always allow" for packages.** Installing packages for a project has its own permission, so a task can run while you are away.
+- **Export error logs** replaces the list of model calls in Brain. The file has errors only, and nothing private, so you can add it to a report.
+- **The Zorqel logo** is in the app now, and the sidebar can be hidden with a button or Ctrl+B.
+- **No more waiting for a key.** A program that asked for Enter or some text waited until the time limit for commands, 10 minutes by default. Now it ends at once. Thanks to j4jstyle for the report.
+- pip and npm give up at once when the package sites are closed, and the model is told how to install packages.
+- **Removed:** the Clean test in Windows Sandbox, and "Copy report" in the sandbox settings. If you turned on Windows Sandbox only for the Clean test, you can turn it off under "Turn Windows features on or off". Zorqel's own sandbox does not need it.
+
 ## 0.1.0-beta
 
 The first public version. Earlier numbers, up to 0.6.0, were private test builds. It can be installed over them.

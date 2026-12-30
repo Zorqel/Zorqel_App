@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AppEvent, ApprovalRequest, Chat, Connection, McpServer, Message, Model, Project, SearchHit, Settings as SettingsType, Speed } from '../../shared/types'
 import { call } from './api'
+import { UpdateNotice } from './Update'
 import { BrainList, BrainView, useBrain } from './Brain'
 import { ProgressView } from './Learning'
 import { ChatView } from './Chat'
@@ -93,12 +94,17 @@ export function App() {
     if (id) void reloadMessages(id).catch(fail)
   }, [reloadMessages, fail])
 
+  // Kept in the settings, so it is the same after a restart.
+  const flip = useRef(() => {})
+  flip.current = () => { if (!settings) return; const next = { ...settings, sidebar: !settings.sidebar }; setSettings(next); void call('settings.set', next).catch(fail) }
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.ctrlKey || e.altKey || document.querySelector('dialog[open]')) return
       if (e.key === 'n') { if (area === 'brain') { setView('brain'); brain.open(null) } else open(null) }
       else if (e.key === 'k') { if (area === 'brain') setView('chat'); setArea('chat'); setTimeout(() => search.current?.focus()) }
       else if (e.key === ',') openSettings()
+      else if (e.key === 'b') flip.current()
       else if (e.key === '.' && area === 'brain') brain.stop()
       else if (e.key === '.' && current.current) void call('chats.stop', current.current)
       else if (e.key === 'l') { setView(area); setTimeout(() => document.getElementById('composer')?.focus()) } else return
@@ -122,6 +128,8 @@ export function App() {
   }, [menu])
 
   if (!settings) return null
+  const name = settings.sidebar ? 'Hide the sidebar' : 'Show the sidebar'
+  const toggle = <button type="button" className="ghost toggle" aria-label={name} aria-expanded={settings.sidebar} title={`${name} (Ctrl+B)`} onClick={() => flip.current()}><Icon name="sidebar" />{!settings.sidebar && brain.waiting && <span className="dot" role="img" aria-label="Brain needs your approval" />}</button>
   const chat = chats.find((c) => c.id === chatId) ?? null
 
   const item = (c: Chat, snippet?: string) => (
@@ -145,9 +153,10 @@ export function App() {
   const rest = chats.filter((c) => !c.pinned && !c.projectId)
 
   return (
-    <div className="app">
-      <nav className="side" aria-label={area === 'chat' ? 'Chats' : 'Tasks'}>
-        <div className="brand"><Mark /><span>Zorqel</span></div>
+    <div className={`app${settings.sidebar ? '' : ' narrow'}`}>
+      {!settings.sidebar && <div className="rail"><Mark />{toggle}</div>}
+      <nav className="side" hidden={!settings.sidebar} aria-label={area === 'chat' ? 'Chats' : 'Tasks'}>
+        <div className="brand"><Mark />{toggle}</div>
         <div className="areas">
           <button type="button" aria-pressed={area === 'chat'} onClick={() => { setArea('chat'); setView('chat') }}>Chat</button>
           <button type="button" aria-pressed={area === 'brain'} onClick={() => { setArea('brain'); setView('brain') }}>Brain{brain.waiting && <span className="dot" role="img" aria-label="needs your approval" />}</button>
@@ -173,6 +182,7 @@ export function App() {
             {group('Older', rest.filter((c) => c.updatedAt < day - 6 * 864e5))}
           </>}
         </div></>}
+        <UpdateNotice />
         <button type="button" className="ghost settings-link" aria-current={view === 'settings' ? 'page' : undefined} onClick={() => openSettings()}><Icon name="gear" /> Settings</button>
       </nav>
 

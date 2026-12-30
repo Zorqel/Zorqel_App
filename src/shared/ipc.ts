@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { ServerInfo } from './setup'
 import { PROVIDER_TYPES } from './types'
-import type { AttachmentInfo, BrainProject, Chat, CleanInfo, Connection, FileDiff, McpPreset, McpServer, Message, Model, Panel, Progress, Project, ProjectNote, ResetPreview, SandboxStatus, SearchHit, Settings, SetupState, StartCheck, Step, Task, TestResult, UndoResult } from './types'
+import type { AttachmentInfo, BrainProject, Chat, Connection, FileDiff, McpPreset, McpServer, Message, Model, Panel, Progress, Project, ProjectNote, ResetPreview, SandboxStatus, SearchHit, Settings, SetupState, StartCheck, Step, Task, TestResult, UndoResult, UpdateState } from './types'
 
 const id = z.string().min(1).max(100)
 const text = z.string().max(4_000_000)
@@ -76,14 +76,14 @@ export const schemas = {
   'mcp.presets': z.void(),
   'mcp.usePreset': z.object({ presetId: z.string().min(1).max(40), enabled: z.boolean(), option: z.string().trim().min(1).max(2000).optional() }),
   /** group: the id of a tool server, or "edits" or "shell" for a project. scope: a chat, a task, or one that has no id yet. */
-  'tools.permit': z.object({ group: z.union([id, z.enum(['edits', 'shell'])]), mode: z.enum(['ask', 'here', 'always']), scope, projectId: id.optional() }),
+  'tools.permit': z.object({ group: z.union([id, z.enum(['edits', 'shell', 'packages'])]), mode: z.enum(['ask', 'here', 'always']), scope, projectId: id.optional() }),
   'tools.here': scope,
   'models.context': id,
   'models.show': z.object({ id, show: z.boolean().nullable() }),
   'models.rename': z.object({ id, alias: z.string().trim().min(1).max(60).nullable() }),
   'approvals.reply': z.object({ id, decision: z.enum(['once', 'always', 'deny']) }),
   'settings.get': z.void(),
-  'settings.set': z.object({ theme: z.enum(['system', 'light', 'dark']), defaultModel: id.nullable(), enterSends: z.boolean(), brain: z.object({
+  'settings.set': z.object({ theme: z.enum(['system', 'light', 'dark']), defaultModel: id.nullable(), enterSends: z.boolean(), sidebar: z.boolean(), brain: z.object({
     taskUsd: z.number().min(0).max(10_000), dayUsd: z.number().min(0).max(10_000), taskTokens: z.number().int().min(0).max(1e9), dayTokens: z.number().int().min(0).max(1e9),
     sameCalls: z.number().int().min(2).max(50), sameErrors: z.number().int().min(2).max(50), fixAttempts: z.number().int().min(1).max(50), idleMinutes: z.number().min(0.5).max(600), unfinished: z.number().int().min(1).max(20), thinkingTokens: z.number().int().min(500).max(1e6), thinkingPart: z.number().int().min(500).max(1e6), thinkingMinutes: z.number().min(0.5).max(240),
     rescues: z.number().int().min(0).max(50), rescueAuto: z.boolean(), finalCheck: z.boolean(),
@@ -93,7 +93,7 @@ export const schemas = {
   'brain.projects': z.void(),
   'brain.pickFolder': z.void(),
   'brain.addProject': z.object({ folder: z.string().min(1).max(2000), localOnly: z.boolean() }),
-  'brain.updateProject': z.object({ id, name: name.optional(), edits: z.enum(['ask', 'always']).optional(), shell: z.enum(['ask', 'always']).optional(), localOnly: z.boolean().optional(), rescue: id.nullable().optional(), commands: z.array(z.string().trim().min(1).max(4000)).max(200).optional(), sites: z.array(z.string().min(1).max(260)).max(500).optional() }),
+  'brain.updateProject': z.object({ id, name: name.optional(), edits: z.enum(['ask', 'always']).optional(), shell: z.enum(['ask', 'always']).optional(), packages: z.enum(['ask', 'always']).optional(), localOnly: z.boolean().optional(), rescue: id.nullable().optional(), commands: z.array(z.string().trim().min(1).max(4000)).max(200).optional(), sites: z.array(z.string().min(1).max(260)).max(500).optional() }),
   'brain.removeProject': id,
   'brain.check': z.object({ projectId: id, modelRef: id, rescueRef: id.nullable().optional(), plannerRef: id.optional() }),
   'brain.consent': z.object({ projectId: id, connectionId: id }),
@@ -119,6 +119,7 @@ export const schemas = {
   'brain.exportProgress': period,
   'brain.resetProgress': period,
   'brain.export': id,
+  'brain.errors': id,
   /** Ask the rescue model now. */
   'brain.askNow': id,
   /** Takes back that Zorqel restored a better version. */
@@ -127,19 +128,15 @@ export const schemas = {
   'brain.openFolder': id,
   'brain.picture': z.number().int().positive(),
   'sandbox.status': z.void(),
-  'clean.offered': z.void(),
-  'clean.info': id,
-  'clean.ready': z.void(),
-  'clean.forget': z.void(),
-  'clean.pick': id,
-  'clean.turnOn': z.object({ projectId: id, file: z.string().max(4000) }),
-  'clean.start': z.object({ projectId: id, file: z.string().min(1).max(4000), stay: z.boolean() }),
-  'clean.stop': z.void(),
+  'update.get': z.void(),
+  'update.check': z.void(),
+  'update.auto': z.boolean(),
+  'update.download': z.void(),
+  'update.install': z.void(),
   'setup.get': z.void(),
   'setup.accept': z.void(),
   'setup.check': z.void(),
   'setup.repair': z.void(),
-  'setup.report': z.void(),
   'setup.update': z.void(),
   'setup.addTool': z.enum(['python', 'node', 'git']),
   'setup.removeTool': z.enum(['python', 'node', 'git']),
@@ -230,25 +227,22 @@ export interface Results {
   'brain.resetProgress': void
   'brain.progress': Progress
   'brain.export': string | null
+  'brain.errors': string | null
   'brain.askNow': void
   'brain.takeBack': UndoResult
   'brain.stop': void
   'brain.openFolder': void
   'brain.picture': string
   'sandbox.status': SandboxStatus
-  'clean.offered': boolean
-  'clean.info': CleanInfo
-  'clean.ready': { projectId: string; file: string } | null
-  'clean.forget': void
-  'clean.pick': string | null
-  'clean.turnOn': 'restart' | 'ready' | 'cancelled'
-  'clean.start': void
-  'clean.stop': void
+  'update.get': UpdateState
+  'update.check': UpdateState
+  'update.auto': UpdateState
+  'update.download': void
+  'update.install': void
   'setup.get': SetupState
   'setup.accept': SetupState
   'setup.check': SetupState
   'setup.repair': SetupState
-  'setup.report': string
   'setup.update': void
   'setup.addTool': SetupState
   'setup.removeTool': SetupState

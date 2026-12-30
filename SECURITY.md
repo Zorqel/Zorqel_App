@@ -30,6 +30,6 @@ These are by design and described in the guide:
 - Recognising risky commands and secrets works with patterns. It is an extra help, not a wall.
 - Tool servers for Chat are programs by others. They run with your rights once you turn them on.
 - Harmful software under your Windows account can read what Zorqel can read.
-- The installer is not signed. Compare the SHA-256 on the release page.
+- The installer is not signed. Compare the SHA-256 on the release page. An update inside the app is compared with the checksum that GitHub gives. That protects against a broken or changed download, but not if somebody takes over this repository.
 
 How it is built is explained in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/DECISIONS.md](docs/DECISIONS.md).

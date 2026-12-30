@@ -35,6 +35,7 @@ export function ToolMenu({ servers, scope, place, project, onProject, noTools, o
           {project && <>
             <li aria-label="Change files"><span><strong>Change files</strong><span className="hint">In {project.name}</span></span>{permission('edits', 'Change files', project.edits === 'always')}</li>
             <li aria-label="Run commands"><span><strong>Run commands</strong><span className="hint">In {project.name}</span></span>{permission('shell', 'Run commands', project.shell === 'always')}</li>
+            <li aria-label="Install packages"><span><strong>Install packages</strong><span className="hint">Only into {project.name}, from sites such as PyPI and npm</span></span>{permission('packages', 'Install packages', project.packages === 'always')}</li>
           </>}
           {servers.map((s) => (
             <li key={s.id} aria-label={s.name}>
@@ -45,7 +46,7 @@ export function ToolMenu({ servers, scope, place, project, onProject, noTools, o
           ))}
         </ul>
         {!servers.length && <p className="hint">No tool servers yet. Settings has ready-made ones, such as Python, files and a browser.</p>}
-        <p className="hint">Tool servers are on or off for all chats and tasks. "Always allow" covers all tools of a server everywhere, until you choose "Ask" again.{project && ' For files and commands it covers this project, inside its folder. Zorqel still asks before it deletes, installs, pushes, uses the network or leaves the folder, as far as it recognises that.'}</p>
+        <p className="hint">Tool servers are on or off for all chats and tasks. "Always allow" covers all tools of a server everywhere, until you choose "Ask" again.{project && ' For files and commands it covers this project, inside its folder. Zorqel still asks before it deletes, installs software on your PC, pushes, uses the network or leaves the folder, as far as it recognises that.'}</p>
         <ErrorText text={error} />
         <footer><button type="button" onClick={() => { setOpen(false); onOpenSettings() }}>More tools</button><button type="button" className="primary" onClick={() => setOpen(false)}>Done</button></footer>
       </Dialog>}

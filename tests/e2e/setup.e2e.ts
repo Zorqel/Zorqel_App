@@ -1,11 +1,10 @@
-import { mkdirSync, mkdtempSync, writeFileSync, readFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import { script, startFake, type Fake } from '../fake-server'
 import { actions, launch, newDataDir, type Running } from './launch'
 
-const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
 test.describe.configure({ mode: 'serial' })
 const dir = newDataDir(), folder = path.join(mkdtempSync(path.join(tmpdir(), 'zorqel-e2e-setup-')), 'shop')
 let fake: Fake, app: Running
@@ -48,19 +47,17 @@ test('after the notice the sandbox is tested once, and nothing more is shown', a
   expect(await setup()).toMatchObject({ notice: false, ready: true })
 })
 
-test('Settings shows each part, checks again, repairs, and gives a report without private data', async () => {
+test('Settings shows each part, checks again and repairs', async () => {
   const { page } = app
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await page.getByRole('tab', { name: 'Sandbox' }).click()
   const parts = page.locator('.setup-list').first().getByRole('listitem')
-  await expect(parts).toHaveCount(5)
+  await expect(parts).toHaveCount(4)
   for (const [i, state] of ['Ready', 'Ready', 'Ready', 'Ready'].entries()) await expect(parts.nth(i)).toContainText(state)
   await shot('setup-settings')
   for (const name of ['Check again', 'Repair']) { await page.getByRole('button', { name, exact: true }).click(); await expect(page.getByRole('button', { name: 'Check again' })).toBeEnabled({ timeout: 20_000 }) }
   await expect(parts.nth(3)).toContainText('Ready')
-  const report = await page.evaluate(async () => (await (window as any).zorqel.invoke('setup.report')).value as string)
-  expect(report).toMatch(new RegExp(`Zorqel ${version.replaceAll('.', '\\.')}[\\s\\S]*Real test: ready`))
-  expect(report).not.toMatch(/\\Users\\|[A-Z]:\\(?!Windows)/)
+  await expect(page.getByRole('button', { name: 'Copy report' })).toHaveCount(0)
   await expect(page.getByText('Tools for your projects')).toBeVisible()
   expect(app.errors).toEqual([])
 })

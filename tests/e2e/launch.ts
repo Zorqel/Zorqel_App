@@ -12,7 +12,7 @@ export interface Running { page: Page; browser: Browser; child: ChildProcess; er
 
 /** `fresh`: as after the installation. Otherwise the notice about the sandbox was already read. */
 export async function launch(dataDir: string, fresh = false): Promise<Running> {
-  const args = [...(process.env.ZORQEL_EXE ? [] : ['.']), `--user-data-dir=${dataDir}`, '--remote-debugging-port=0']
+  const args = [...(process.env.ZORQEL_EXE ? [] : ['.']), `--user-data-dir=${dataDir}`, '--remote-debugging-port=0', '--no-update-check']
   const env = { ...process.env }
   delete env.ELECTRON_RUN_AS_NODE
   const child = spawn(exe, args, { env, stdio: ['ignore', 'pipe', 'pipe'] })

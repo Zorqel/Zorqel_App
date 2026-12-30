@@ -95,8 +95,8 @@ Electron security is required: context isolation on, Node integration off in the
 
 - **A refusal holds.** What the user refused does not run in another form or through another tool in the same run. A reason is an order for the whole task: the model is reminded of it, and says before the end how it followed it. If it cannot, it asks.
 
-- File changes, commands and each tool server have their own permission: **Ask**, **Allow in this chat or task**, or **Always allow**. "Always allow" covers all file changes or all commands of one project, or all tools of one tool server, until the user chooses "Ask" again. Single commands can also be listed.
-- Always ask before deleting files, touching anything outside the project folder, installing software, pushing code or using the network from a command, also with "Always allow".
+- File changes, commands, packages for the project and each tool server have their own permission: **Ask**, **Allow in this chat or task**, or **Always allow**. "Always allow" covers all file changes or all commands of one project, or all tools of one tool server, until the user chooses "Ask" again. Single commands can also be listed.
+- Always ask before deleting files, touching anything outside the project folder, installing software on the computer, pushing code or using the network from a command, also with "Always allow". Packages that stay in the project's own folders and come from known package sites are not software on the computer. They follow their own permission.
 - Tools and their permissions can be changed next to the message box.
 
 ### 6.3 What Zorqel handles itself
@@ -143,7 +143,7 @@ The default limit is 3 rescues per task, within the spending limits.
 
 **6. Optional final check, off by default.** After all tests pass, ask the rescue model once for possible requirement failures. Each one must quote a written requirement and include a small test. Show each test to the user and run it only after they allow it, because it runs with the user's rights. Run it on a temporary copy of the project, after checking that the project's own tests pass there. Ignore every claim whose test passes. If a test fails and matches the quoted requirement, send only that failure to the main model. There is one round only.
 
-**7. Screen.** Show the state: Working, Stuck, Asking reviewer, Trying new approach, Solved. Show why the model was stuck, the report, the answer, the message that was sent and the cost. A log lists every model call with the provider's own error text, without keys.
+**7. Screen.** Show the state: Working, Stuck, Asking reviewer, Trying new approach, Solved. Show why the model was stuck, the report, the answer, the message that was sent and the cost. A button exports the errors of a task to a file, without anything about the user.
 
 ### 6.5 Step mode
 
@@ -195,17 +195,13 @@ Never claim that the sandbox is completely safe. Say what it does not protect ag
 ### 6.9 Sandbox setup
 
 - The installer contains MXC with only the files that are needed. Users need no Node, npm or separate download.
-- On the first start, and after updates of Windows or Zorqel, check the Windows version and updates, MXC support, one-time setup, and Windows Sandbox. Then run a small real test in the sandbox. The version number alone is not proof.
-- When everything is ready, the user sees nothing of this. If something is missing, a "Sandbox setup" page shows Ready, Needs action, Optional or Not supported for each item, in plain language, with one button to fix it or to open the right Windows settings page.
+- On the first start, and after updates of Windows or Zorqel, check the Windows version and updates, MXC support and one-time setup. Then run a small real test in the sandbox. The version number alone is not proof.
+- When everything is ready, the user sees nothing of this. If something is missing, a "Sandbox setup" page shows Ready, Needs action or Not supported for each item, in plain language, with one button to fix it or to open the right Windows settings page.
 - Before any change, show what it is, why it is needed, its size, and whether it needs administrator rights or a restart. Never install, enable or change anything without asking. Zorqel itself never runs as administrator.
 - Tools such as Python, Node and Git are checked when a project needs them, not on the first start. Offer the official version, preferably in Zorqel's own folder and without changing the user's PATH. Verify every download.
 - Setup can be left for later. Chat works. Brain can write files, but it runs nothing until the sandbox is ready.
-- Settings has "Check again", "Repair" and "Copy report". The report contains no API keys and no private paths.
+- Settings has "Check again" and "Repair".
 - Uninstalling removes what Zorqel added, and asks before it removes shared tools or Windows features.
-
-### 6.10 Clean test
-
-Optional, on Windows editions that have Windows Sandbox. It runs a finished app or installer on a clean Windows: the build is copied in read-only, the internet is off, the result is shown, and the sandbox closes afterwards. If Windows Sandbox is off, explain it and offer to turn it on. After a restart, setup continues where it stopped. The button is hidden on Windows Home. A Windows Sandbox that is already open is handled.
 
 ## 7. Notes and progress
 
@@ -244,13 +240,12 @@ The user can reset today, this week (from Monday, in local time) or all time. A 
 
 **Finished and approved:** research and plan, app and chat, Brain with one model, trouble detection, notes and progress page, Rescue mode.
 
-**Next: the sandbox, version 0.1.0-beta.** Five steps. After each one: run all tests, show the real output, say what works and what does not, and **stop**.
+**Next: the sandbox, version 0.1.0-beta.** Four steps. After each one: run all tests, show the real output, say what works and what does not, and **stop**.
 
 1. **Prove it works,** outside the main app: the support check and a real command, the SDK in our Electron version, Python and Node with packages and tests, a website in the preview, a Windows app, a game, and blocked access to private files, API keys, the internet and the home network. If blocking fails, do not go on.
 2. **Build the sandbox and the visual test** (section 6.8).
 3. **First-run setup** (section 6.9).
-4. **Clean test** (section 6.10).
-5. **Final tests:** automated tests that try to escape the folder, network and process limits, also through links, child processes and project scripts. Test the installed app. Test the setup on a clean Windows without developer tools, or give the user exact steps for it. Build one small website, one Windows app and one game with the local model, and show the pictures and results of the visual test for each. The README says what the sandbox protects, what it does not, and which Windows it needs.
+4. **Final tests:** automated tests that try to escape the folder, network and process limits, also through links, child processes and project scripts. Test the installed app. Test the setup on a clean Windows without developer tools, or give the user exact steps for it. Build one small website, one Windows app and one game with the local model, and show the pictures and results of the visual test for each. The README says what the sandbox protects, what it does not, and which Windows it needs.
 
 **Then: public release.** README with screenshots and honest limits, setup guide, contribution guide, security policy, privacy page, licences and GitHub Actions for tests and builds. Check that the repository and its history contain no keys, private data or notes. Explain that Windows may warn about an unsigned installer. **Stop. I will publish it myself.**
 

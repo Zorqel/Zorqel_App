@@ -1,15 +1,15 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir, userInfo } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { Db } from '../src/main/db'
 import type { FetchLike } from '../src/main/providers/common'
 import type { Sandbox } from '../src/main/sandbox/sandbox'
-import { cleanReport, Setup } from '../src/main/setup/setup'
+import { Setup } from '../src/main/setup/setup'
 import { OFFERS, Toolbox, toolsIn } from '../src/main/setup/toolbox'
-import { hasWindowsSandbox, judgeWindows, readWindows, type WindowsInfo } from '../src/main/setup/windows'
+import { judgeWindows, readWindows, type WindowsInfo } from '../src/main/setup/windows'
 import type { SandboxStatus } from '../src/shared/types'
 import { testBox } from './box'
 import { brainKit, say, shell } from './brain-kit'
@@ -22,7 +22,7 @@ function fakeBox(answer: () => SandboxStatus) {
   return box
 }
 function make(answer: () => SandboxStatus, windows = pc(26100, 9999), db = new Db(path.join(root, `${n++}.db`)), version = '1') {
-  const box = fakeBox(answer), setup = new Setup(db, box as unknown as Sandbox, new Toolbox(path.join(root, `t${n}`), fetch, OFFERS, () => ''), version, async () => windows, async () => false)
+  const box = fakeBox(answer), setup = new Setup(db, box as unknown as Sandbox, new Toolbox(path.join(root, `t${n}`), fetch, OFFERS, () => ''), version, async () => windows)
   return { box, setup, db }
 }
 const OK: SandboxStatus = { state: 'ready', reason: '' }, item = (s: Awaited<ReturnType<Setup['state']>>, id: string) => s.items.find((i) => i.id === id)!
@@ -89,12 +89,6 @@ describe('what is missing', () => {
     expect(item(await state(pc(99_999, 1), { state: 'off', reason: 'No.', part: 'support' }), 'support')).toMatchObject({ state: 'action', text: 'No.' })
   })
 
-  it('Windows Sandbox is optional, and not there on Home', async () => {
-    expect(item(await state(pc(26100, 9999), OK), 'extra').state).toBe('optional')
-    expect(item(await state(pc(26100, 9999, { edition: 'Core' }), OK), 'extra').state).toBe('unsupported')
-    expect(['Professional', 'Enterprise', 'Education', 'Core', 'CoreCountrySpecific'].map(hasWindowsSandbox)).toEqual([true, true, true, false, false])
-  })
-
   it('repair cleans up and tests again', async () => {
     let status: SandboxStatus = { state: 'off', reason: 'x', part: 'test' }
     const { setup, box } = make(() => status)
@@ -105,14 +99,13 @@ describe('what is missing', () => {
   it('reads the version of this Windows', async () => { expect((await readWindows())!.build).toBeGreaterThan(20_000) })
 })
 
-it('the report has no keys, no name and no private folders', async () => {
-  const { setup } = make(() => ({ state: 'off', part: 'test', reason: `Failed in ${homedir()}\\secret project\\a.txt for ${userInfo().username}, key sk-abcdefghijklmnopqrstuvwx, also D:\\Clients\\Miller` }))
+it('names the parts that do not work for the error log, without the texts of Windows', async () => {
+  const { setup } = make(() => ({ state: 'off', part: 'test', reason: `Failed in ${homedir()}\\secret project\\a.txt` }))
   await setup.accept()
-  const r = await setup.report()
-  expect(r).toContain('Real test: action. Failed in <folder>')
-  expect(r).toContain('26100.9999')
-  expect(r).not.toMatch(new RegExp(`secret project|sk-abc|Miller|\\\\Users\\\\|${userInfo().username.replace(/\W/g, '.')}`, 'i'))
-  expect(cleanReport('C:\\Windows\\System32 is fine')).toContain('C:\\Windows')
+  expect(await setup.problems()).toEqual(['Real test: not ready'])
+  const fine = make(() => OK)
+  await fine.setup.accept()
+  expect(await fine.setup.problems()).toEqual([])
 })
 
 describe('tools for projects', () => {

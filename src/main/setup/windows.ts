@@ -27,10 +27,3 @@ export function judgeWindows(w: WindowsInfo | null): Verdict {
   if (first === undefined) return { state: 'unknown', text: `${name}. Zorqel does not know this version yet. The test below decides.` }
   return w.revision >= first ? { state: 'ready', text: `${name}.` } : { state: 'action', text: `${name}. The sandbox needs at least ${w.build}.${first}, so some Windows updates are missing.` }
 }
-
-/** Windows Sandbox is a part of Pro, Enterprise and Education. It is a different thing from Zorqel's sandbox and not needed for it. */
-export const hasWindowsSandbox = (edition: string): boolean => /^(Professional|Enterprise|Education|IoTEnterprise)/i.test(edition)
-export async function windowsSandboxOn(): Promise<boolean | null> {
-  const out = await run('WindowsPowerShell\\v1.0\\powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "(Get-CimInstance Win32_OptionalFeature -Filter \"Name='Containers-DisposableClientVM'\").InstallState"], 30_000)
-  return /^\s*1\s*$/.test(out) ? true : /^\s*[23]\s*$/.test(out) ? false : null
-}

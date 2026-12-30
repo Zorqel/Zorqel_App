@@ -1,10 +1,8 @@
-import { homedir, userInfo } from 'node:os'
 import type { SandboxStatus, SetupItem, SetupState } from '../../shared/types'
-import { removeSecrets } from '../brain/redact'
 import type { Db } from '../db'
 import { MXC, type Sandbox } from '../sandbox/sandbox'
 import type { Toolbox } from './toolbox'
-import { hasWindowsSandbox, judgeWindows, readWindows, windowsSandboxOn, type WindowsInfo } from './windows'
+import { judgeWindows, readWindows, type WindowsInfo } from './windows'
 
 interface Saved { /** When the user read what Microsoft's sandbox reports. */ notice: number | null; /** What was running at the last good test. */ tested: string | null }
 const LATER = 'Read the short notice about the sandbox first. Then Zorqel can test its work.'
@@ -12,9 +10,8 @@ const LATER = 'Read the short notice about the sandbox first. Then Zorqel can te
 /** Finds out whether Zorqel's test room works, in plain words. The user sees it only when something is missing. */
 export class Setup {
   private windows: WindowsInfo | null | undefined
-  private feature: boolean | null | undefined
 
-  constructor(private db: Db, private sandbox: Sandbox, readonly tools: Toolbox, private version: string, private read: typeof readWindows = readWindows, private readFeature: typeof windowsSandboxOn = windowsSandboxOn) {
+  constructor(private db: Db, private sandbox: Sandbox, readonly tools: Toolbox, private version: string, private read: typeof readWindows = readWindows) {
     // Microsoft's sandbox reports to Microsoft that it ran. So it does not run at all before the user knows that.
     sandbox.allowed = () => (this.saved.notice ? null : LATER)
   }
@@ -28,7 +25,6 @@ export class Setup {
 
   async check(): Promise<SetupState> {
     this.windows = await this.read()
-    this.feature = undefined
     const status = await this.sandbox.check(true), now = this.signature()
     if (status.state === 'ready') this.save({ tested: now })
     return this.state()
@@ -55,24 +51,9 @@ export class Setup {
       : { id: 'support', name: 'Sandbox of Windows (MXC)', state: blocked ? windows.state : 'action', text: blocked ? 'It comes with the Windows version above.' : status.reason, ...(blocked ? {} : { fix: { id: 'update' as const, label: 'Open Windows Update', about: 'Opens the settings page of Windows. Current updates usually bring what is missing. They may need a restart.' } }) }
     const test: SetupItem = ready ? { id: 'test', name: 'Real test', state: 'ready', text: 'A small program ran in the sandbox. It could write in its own folder, and a file outside was closed to it.' }
       : { id: 'test', name: 'Real test', state: blocked ? windows.state : 'action', text: done && status.part === 'test' ? status.reason : 'It runs when the points above are ready.', ...(done && status.part === 'test' ? { fix: { id: 'repair' as const, label: 'Repair', about: 'Removes leftovers of earlier tests and repeats the test. Your projects are not touched.' } } : {}) }
-    return [windows, support, { id: 'once', name: 'One-time setup', state: 'ready', text: 'Not needed. This kind of sandbox works without administrator rights, installation or a restart.' }, test, this.optional()]
+    return [windows, support, { id: 'once', name: 'One-time setup', state: 'ready', text: 'Not needed. This kind of sandbox works without administrator rights, installation or a restart.' }, test]
   }
 
-  private optional(): SetupItem {
-    const name = 'Windows Sandbox', about = 'This is another program of Windows. Only the "Clean test" button in Brain uses it, and everything else works without it.'
-    if (!this.windows || !hasWindowsSandbox(this.windows.edition)) return { id: 'extra', name, state: 'unsupported', text: `${about} This edition of Windows does not have it.` }
-    return { id: 'extra', name, state: 'optional', text: `${about}${this.feature === true ? ' It is turned on.' : this.feature === false ? ' It is turned off.' : ''}` }
-  }
-
-  /** For a question to somebody else. No keys, no name of the user, no private folders. */
-  async report(): Promise<string> {
-    if (this.windows && hasWindowsSandbox(this.windows.edition) && this.feature === undefined) this.feature = await this.readFeature()
-    const s = await this.state()
-    return cleanReport([`Zorqel ${this.version}, sandbox report of ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`, '', ...s.items.map((i) => `${i.name}: ${i.state}. ${i.text}`), `Notice read: ${s.notice ? 'no' : 'yes'}`, `Edition: ${this.windows?.edition ?? 'unknown'}`, '', ...s.tools.map((t) => `${t.name}: ${t.where === 'pc' ? 'installed on this PC' : t.where === 'zorqel' ? `added by Zorqel, ${t.version}` : 'not found'}`)].join('\n'))
-  }
-}
-
-export function cleanReport(text: string, home = homedir(), user = userInfo().username): string {
-  const plain = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return removeSecrets(text).replace(/\b[a-z]:[\\/][^\r\n"'<>|]*/gi, (p) => (p.toLowerCase().startsWith((process.env.SystemRoot ?? 'c:\\windows').toLowerCase()) ? p : '<folder>')).replace(new RegExp(plain(home), 'gi'), '<folder>').replace(new RegExp(`\\b${plain(user)}\\b`, 'gi'), '<user>')
+  /** For the error log: which parts do not work, without the texts, because Windows may name folders in them. */
+  async problems(): Promise<string[]> { return (await this.state()).items.filter((i) => i.state !== 'ready').map((i) => `${i.name}: not ready`) }
 }

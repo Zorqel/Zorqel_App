@@ -17,7 +17,6 @@
 15. [Your data: back up, move, remove](#15-your-data-back-up-move-remove)
 16. [The sandbox and the setup](#16-the-sandbox-and-the-setup)
 17. [Step mode and hand over](#17-step-mode-and-hand-over)
-18. [Clean test](#18-clean-test)
 
 The replies in the pictures are scripted examples.
 
@@ -91,6 +90,7 @@ Context size, GPU and memory options can only be changed on the PC that runs the
 | Ctrl+L | Go to the message box |
 | Ctrl+. | Stop |
 | Ctrl+, | Settings |
+| Ctrl+B | Hide or show the sidebar |
 
 ## 4. Tools
 
@@ -138,7 +138,7 @@ An `AGENTS.md` file in the project is given to the model as information. It cann
 
 ## 6. Permissions
 
-**Change files** and **Run commands** each have their own permission. Set them with **Always allow** on the approval card, under **Tools** next to the message box, or in the **Project settings**.
+**Change files**, **Run commands** and **Install packages** each have their own permission. Set them with **Always allow** on the approval card, under **Tools** next to the message box, or in the **Project settings**.
 
 | Choice | Meaning |
 |---|---|
@@ -148,7 +148,9 @@ An `AGENTS.md` file in the project is given to the model as information. It cann
 
 In the project settings you can also list single commands that may run while the rest still asks.
 
-Also with "Always allow", Zorqel **still asks** when it notices that a step may delete files, leave the folder, install software, push code, use the network, change system settings or read secrets. Some things are never possible: reading `.env` files and keys with the read tool, and editing the `.git` folder with the edit tool.
+Also with "Always allow", Zorqel **still asks** when it notices that a step may delete files, leave the folder, install software on your PC, push code, use the network, change system settings or read secrets. Some things are never possible: reading `.env` files and keys with the read tool, and editing the `.git` folder with the edit tool.
+
+**Install packages** covers packages for this project from sites such as PyPI and npm. With "Always allow" you can start a task and leave the PC. The packages stay in the project and run only in the sandbox. A harmful package could still send files of the project away while it is installed, so "Ask" is the default. Installing for the whole PC, from another address, or together with a risky step always asks.
 
 **Commands run in the sandbox,** also with "Always allow". What that protects and what not is in [section 16](#16-the-sandbox-and-the-setup).
 
@@ -275,7 +277,7 @@ Every task you start counts, also stopped ones. With few tasks, the percentages 
 | "No room for this cloud call" | Raise the limit in **Settings > Brain**, or wait until tomorrow. |
 | The model writes tool calls as text, or does nothing | It may not support tools, or the server needs an option for it. An older llama.cpp needs `--jinja`. |
 | The conversation is too long | Start a new task or chat, turn off tools you do not need, or give the server a larger context. |
-| The rescue model did not answer | Open **Log** at the bottom right of the task. It shows every call and what the provider said. **Copy the log** helps when you report a problem. |
+| Something went wrong and you want to report it | Press **Export error logs** at the right side of the task, and add the file to an [issue on GitHub](https://github.com/Zorqel/Zorqel_App/issues). It contains errors only: no messages, file names, code, addresses or keys. **Export** at the top saves the whole task instead, with everything in it. |
 | Every step of a local model takes minutes | Look at the log. "Read before" should be close to "in". If not, the server reads the whole conversation again, for example because several programs share it. |
 | A task is slow to start | A local server may still be loading the model. |
 | A tool does not start | Open it in **Settings > Tools** and read the message. Install Node.js or uv if it asks for one, then restart Zorqel. |
@@ -289,8 +291,8 @@ Everything is in `%APPDATA%\Zorqel`.
 
 - **Back up:** close Zorqel and copy the folder.
 - **Move to another PC:** chats, tasks and notes move with the folder. Keys do not, because they are encrypted for your Windows account. Enter them again.
-- **Update:** run the new installer. Your data stays.
-- **Remove:** uninstall Zorqel in Windows. It asks before it deletes your data or tools it got for you, and before it turns off Windows Sandbox, if Zorqel turned that on.
+- **Update:** when there is a new version, a button appears in the sidebar. Zorqel downloads it, checks it, closes, and opens again. Your data stays. You can also look in **Settings > General**, or turn the daily look off.
+- **Remove:** uninstall Zorqel in Windows. It asks before it deletes your data or tools it got for you.
 
 ## 16. The sandbox and the setup
 
@@ -317,12 +319,3 @@ For hard tasks, turn on **Step mode** with the same button and choose a planner,
 - The next step starts only when the test passed with the final files. What the model says does not count.
 - After two failed tries, the task pauses. You can **hand over** only this step to a stronger model, let it try again with a hint, or stop. After the step, the main model goes on.
 - After a hand over, the stronger model suggests a note about what the main model missed.
-
-## 18. Clean test
-
-On Windows 11 Pro, Enterprise and Education, **Clean test** at the top right starts a finished program or installer on a new, empty Windows. That shows whether something is missing on somebody else's PC.
-
-- It uses Windows Sandbox, a part of Windows that is usually off. Zorqel explains what turning it on means. Windows asks for administrator rights, and you restart when it suits you.
-- The program is copied in and cannot be changed from there. The internet is off. Everything in it is deleted afterwards.
-- For an installer, choose **I want to use it myself**, because somebody has to click through it.
-- Windows allows only one Windows Sandbox at a time. Zorqel never closes one that you opened.

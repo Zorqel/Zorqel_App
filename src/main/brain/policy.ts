@@ -14,7 +14,7 @@ export interface ToolRequest {
   /** The engine noticed a folder outside the project in this call. */
   outside: boolean
 }
-export interface Decision { effect: 'allow' | 'ask' | 'deny'; reasons: string[]; message?: string }
+export interface Decision { effect: 'allow' | 'ask' | 'deny'; reasons: string[]; message?: string; /** The question is only about packages for the project. */ packages?: boolean }
 
 const lower = (p: string) => (process.platform === 'win32' ? p.toLowerCase() : p)
 
@@ -54,6 +54,18 @@ const RISKS: [RegExp, string][] = [
   [/\b(eval|iex|invoke-expression)\b|-enc(odedcommand)?\b|\bbase64\b|\$\(|`/i, 'It builds or runs hidden commands.'],
   [/(^|[\s"'/\\=])\.env\b(?!\.(example|sample|template))|\bid_(rsa|ed25519|ecdsa)\b|\.(pem|pfx|p12|key)\b|\.(npmrc|netrc|git-credentials)\b/i, 'It may read passwords or keys.']
 ]
+
+const INSTALLS = 'It may install software.'
+/** Package managers that put things into the project's own folders, and whose sites the sandbox knows. */
+const FOR_PROJECT = /^(npm|pnpm|yarn|bun)(\.cmd)?\s+(i|in|install|ci|add)\b|^yarn\s*$|^(\S*[\\/])?pip3?(\.exe)?\s+install\b|^(\S*[\\/])?(python3?|py)(\.exe)?\s+(-\d\S*\s+)?-m\s+pip\s+install\b|^uv\s+(add|sync|pip\s+install)\b|^poetry\s+(add|install)\b|^cargo\s+(add|update)\b|^go\s+get\b|^(bundle|composer)\s+(install|require|add)\b|^dotnet\s+(add|restore)\b/i
+const VENV = /^(\S*[\\/])?(python3?|py)(\.exe)?\s+(-\d\S*\s+)?-m\s+venv\s+[\w.\\/:-]+$/i
+const partsOf = (command: string): string[] => command.split(/;|&&|\|\|?|\r?\n/).map((s) => s.trim().replace(/^&\s*/, '').replace(/^"([^"]+)"/, (_m, p: string) => p.replaceAll(' ', '_'))).filter(Boolean)
+/** False for everything that is installed for the whole PC, or comes from somewhere else. */
+function onlyForProject(command: string): boolean {
+  const risky = partsOf(command).filter((p) => RISKS[1]![0].test(p))
+  return risky.length > 0 && risky.every((p) => FOR_PROJECT.test(p) && !/(^|\s)(-g|--global|--location|--prefix|--target|-t|--root|--user|--index-url|-i|--extra-index-url|--find-links|-f|--registry|--source|--break-system-packages)(=|\s|$)|git\+|:\/\/|\bfile:/i.test(p))
+}
+const nothingElse = (command: string): boolean => partsOf(command).every((p) => FOR_PROJECT.test(p) || VENV.test(p))
 
 /** A best effort to spot risky commands. It cannot see what a program or script does, so it only ever adds questions. */
 export const commandRisks = (command: string): string[] => RISKS.filter(([pattern]) => pattern.test(command)).map(([, reason]) => reason)
@@ -109,8 +121,12 @@ export function decide(r: ToolRequest, folder: string, rules: Rules, sandboxed =
   if (r.tool === 'shell' && r.action === 'shell' && typeof r.input.command === 'string') {
     if (r.input.background) return deny('Background commands are not available. Run a command that finishes on its own, or ask the user to start the server.')
     const reasons = [...(r.outside || !inside(r.input.workdir) || reachesOutside(r.input.command, target(r.input.workdir), folder) ? [outside] : []), ...commandRisks(r.input.command)]
+    const packages = sandboxed && reasons.join() === INSTALLS && onlyForProject(r.input.command)
+    if (packages && rules.packages === 'always') reasons.length = 0
+    // Nothing but the installation, so the permission for packages is enough.
+    if (packages && rules.packages === 'always' && nothingElse(r.input.command)) return { effect: 'allow', reasons: [] }
     const known = rules.shell === 'always' || (rules.commands.includes(r.input.command) && target(r.input.workdir) === path.resolve(folder))
-    return { effect: known && !reasons.length ? 'allow' : 'ask', reasons }
+    return { effect: known && !reasons.length ? 'allow' : 'ask', reasons, ...(packages && reasons.length ? { packages } : {}) }
   }
   return deny('This tool is not available in Zorqel.')
 }

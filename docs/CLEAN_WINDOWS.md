@@ -18,7 +18,7 @@ You need Windows 11 Pro, 64 GB of free disk space and about 8 GB of memory to sp
 
 ## B. The test (about 20 minutes)
 
-Copy `Zorqel-Setup-0.1.0-beta.exe` into the machine. Copy and paste works in the window of the machine.
+Copy `Zorqel-Setup-0.1.1-beta.exe` into the machine. Copy and paste works in the window of the machine.
 
 | | Do this | This should happen |
 |---|---|---|
@@ -30,9 +30,8 @@ Copy `Zorqel-Setup-0.1.0-beta.exe` into the machine. Copy and paste works in the
 | 6 | Wait for the end | **Tried out** shows pictures of the stopwatch. No window flashed on the screen. |
 | 7 | Open a terminal and type `python` | Windows does not know it. Zorqel changed nothing outside its own folder. |
 | 8 | Restart Windows and open Zorqel | No notice and no setup again |
-| 9 | On Home: look at the top right in Brain | There is no **Clean test** button |
-| 10 | Uninstall Zorqel in the Windows settings | It asks about the tools and about your chats. After two times Yes, `%APPDATA%\Zorqel` is gone. |
+| 9 | Uninstall Zorqel in the Windows settings | It asks about the tools and about your chats. After two times Yes, `%APPDATA%\Zorqel` is gone. |
 
 **Also try an old Windows:** revert to the checkpoint, or stop after step 5 of part A without updates. In step 3, Zorqel must say which update is missing, and Brain must not run any command.
 
-If something is different, open **Settings > Sandbox > Copy report**. It contains no names, folders or keys.
+If something is different, press **Export error logs** at the right side of the task, or take a picture of **Settings > Sandbox**.

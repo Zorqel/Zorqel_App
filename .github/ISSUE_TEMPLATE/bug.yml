@@ -4,6 +4,6 @@ body:
   - type: markdown
     attributes: { value: 'Please remove keys, private code and names. Report security problems privately in the Security tab instead.' }
   - { type: textarea, id: what, attributes: { label: What happened, description: "What did you do, what did you expect, and what happened instead?" }, validations: { required: true } }
-  - { type: input, id: version, attributes: { label: Version, description: "Settings, General", placeholder: 0.1.0-beta }, validations: { required: true } }
+  - { type: input, id: version, attributes: { label: Version, description: "Settings, General", placeholder: 0.1.1-beta }, validations: { required: true } }
   - { type: input, id: model, attributes: { label: Model and server, placeholder: 'for example Gemma 4 with llama.cpp' } }
-  - { type: textarea, id: more, attributes: { label: Error text or picture } }
+  - { type: textarea, id: more, attributes: { label: Error log or picture, description: 'In Brain, press Export error logs at the right side of the task, and drop the file here. It contains no messages, file names, code or keys. Please have a look at it first.' } }

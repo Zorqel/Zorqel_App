@@ -31,6 +31,7 @@ import { runPlanner } from './planner'
 import { commandRisks, decide, insideFolder, isSecretFile, reachesOutside } from './policy'
 import { languagesHere, openQuestions, QUESTION, refusedBefore, SAME_WORDS, technologyOpen, technologyQuestion, type Refusal } from './questions'
 import { ProjectReader } from './reader'
+import { errorLog } from './errors'
 import { removeSecrets } from './redact'
 import { toolsIn, type Toolbox } from '../setup/toolbox'
 import { askFinal, askOnce, buildReport, compose, data, realFailure, relevantCode, RESCUE_MS, restart, shortPatch, type Attempt, type CodePart } from './rescue'
@@ -205,7 +206,7 @@ export class Brain {
 
   updateProject(input: Payload<'brain.updateProject'>): BrainProject {
     const p = { ...this.project(input.id), ...Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined)) } as BrainProject
-    this.db.run('UPDATE projects SET name = ?, edits = ?, shell = ?, commands = ?, local_only = ?, rescue = ?, sites = ? WHERE id = ?', p.name, p.edits, p.shell, JSON.stringify([...new Set(p.commands)]), p.localOnly ? 1 : 0, p.rescue, JSON.stringify([...new Set(p.sites)]), p.id)
+    this.db.run('UPDATE projects SET name = ?, edits = ?, shell = ?, packages = ?, commands = ?, local_only = ?, rescue = ?, sites = ? WHERE id = ?', p.name, p.edits, p.shell, p.packages, JSON.stringify([...new Set(p.commands)]), p.localOnly ? 1 : 0, p.rescue, JSON.stringify([...new Set(p.sites)]), p.id)
     return this.project(input.id)
   }
 
@@ -237,7 +238,7 @@ export class Brain {
   }
 
   /** Changes what may run without asking, for this project or for one task. */
-  permit(group: 'edits' | 'shell', mode: Permission, scope: string, projectId?: string): void {
+  permit(group: OwnRule, mode: Permission, scope: string, projectId?: string): void {
     this.here.set(scope, group, mode)
     if (projectId) this.updateProject({ id: projectId, [group]: mode === 'always' ? 'always' : 'ask' })
   }
@@ -247,8 +248,12 @@ export class Brain {
   /** The model that looks at pictures when the main model cannot. null: the main model sees them itself, or nobody was chosen. */
   private eyes(main: string): string | null { const { eyes } = this.settings(); return eyes && this.connections.models().some((m) => m.id === eyes) && this.connections.model(main).images !== 'yes' ? eyes : null }
 
+  private rulesOf(run: Run): Rules {
+    const rule = (k: OwnRule) => (this.permitted(run, k) ? 'always' as const : 'ask' as const)
+    return { edits: rule('edits'), shell: rule('shell'), packages: rule('packages'), commands: this.project(run.project).commands }
+  }
   private permitted(run: Run, group: string): boolean {
-    return group === 'edits' || group === 'shell' ? this.here.has(run.task, group) || this.project(run.project)[group] === 'always' : !!this.mcp?.isAllowed(group, run.task)
+    return isOwnRule(group) ? this.here.has(run.task, group) || this.project(run.project)[group] === 'always' : !!this.mcp?.isAllowed(group, run.task)
   }
 
   /** Online services are left out for local-only projects, because a question to them can contain code. */
@@ -352,6 +357,16 @@ export class Brain {
     for (const r of [...p.rescues.list].reverse()) lines.push(`## Rescue, ${time(r.at)}: ${r.state}`, '', r.why, '', `### Report to ${r.model}`, '', block(r.report), '', ...(r.message ? ['### Message to the main model', '', block(r.message), ''] : []))
     if (p.log.length) lines.push('## Calls', '', ...[...p.log].reverse().map((c) => `- ${time(c.at)} ${c.model}, ${c.role}: ${c.outcome}, ${(c.ms / 1000).toFixed(1)} s, ${c.input ?? '?'} in, ${c.output ?? '?'} out${c.detail ? `. ${c.detail.replace(/\s+/g, ' ')}` : ''}`), '')
     return removeSecrets(lines.join('\n'))
+  }
+
+  /** Only errors, and nothing about the user. For a public report. */
+  errorLog(id: string, about: string[]): string {
+    const t = this.task(id), row = this.row(id), names = this.db.all('SELECT DISTINCT model_id, model_ref, role FROM model_calls WHERE task_id = ? ORDER BY id', id)
+    const models = names.map((m) => {
+      const known = this.connections.models().find((x) => x.id === m.model_ref), type = known && this.connections.list().find((c) => c.id === known.connectionId)
+      return { role: `Model (${m.role})`, name: String(m.model_id), server: !type ? 'connection removed' : type.type === 'custom' ? `${type.own ? 'own' : 'other'} server` : type.type, context: known?.contextSize ?? null }
+    })
+    return errorLog({ about, task: { type: t.type, state: t.state, startedAt: row.created_at, workedMs: this.steps(id).reduce((n, s) => n + ('ms' in s && s.ms ? s.ms : 0), 0) }, models, limits: this.settings(), steps: this.steps(id), panel: this.panel(id) })
   }
 
   setType(input: Payload<'brain.setType'>): void { this.learning.setType(input.taskId, input.type); this.sendTask(input.taskId) }
@@ -497,7 +512,9 @@ export class Brain {
     const { exit, output, timedOut, refused } = result, hints = [
       ...(timedOut ? [`Stopped by Zorqel after ${ms / 60_000} minutes.`] : []),
       ...(refused.length ? [`The sandbox did not let this command reach ${refused.join(', ')}. If the task needs it, run the command again with internet: ${JSON.stringify(refused.map(siteName).filter(Boolean))}. The user is asked.`]
+        : exit !== 0 && !allowed.length && NO_PACKAGE.test(output) ? ['The package sites are closed for this command, because it does not look like an installation. Install what is missing with a command of its own, such as python -m pip install <name>. The user is asked, and then the package sites are open.']
         : exit !== 0 && !allowed.length && NO_NETWORK.test(output) ? ['There is no internet in the sandbox. If the task needs a web site, run the command again and name it in the internet field. The user is asked.'] : []),
+      ...(WANTS_KEY.test(output) ? ['The program asked for a key or some text, and nobody can type here. Give it what it needs in the command, or try a program with a window with start_test.'] : []),
       ...(exit !== 0 && NO_ACCESS.test(output) ? ['The sandbox allows writing only in the project folder and a temporary folder, and .git is read-only. If this program cannot work like that, do not look for a way around it. Tell the user what to do by hand.'] : [])
     ]
     // A long result must not fill the whole context.
@@ -1584,7 +1601,7 @@ export class Brain {
     const shell = call.tool === 'shell', sandboxed = await this.sandboxed()
     if (over()) return
     const group = tool ? tool.serverId : editing ? 'edits' : call.tool === 'shell' ? 'shell' : undefined
-    const rules: Rules = { edits: this.permitted(run, 'edits') ? 'always' : 'ask', shell: this.permitted(run, 'shell') ? 'always' : 'ask', commands: project.commands }
+    const rules = this.rulesOf(run)
     const decision: ReturnType<typeof decide> = tool ? { effect: this.permitted(run, tool.serverId) ? 'allow' : 'ask', reasons: [] }
       : decide({ action: e.action, resources: e.resources, tool: call.tool, input: call.input, files: e.files, outside: call.outside }, run.folder, rules, sandboxed)
     if (decision.effect === 'deny') return refuse(decision.message!)
@@ -1613,12 +1630,14 @@ export class Brain {
     if (patch && call.step >= 0) this.setStep(run, call, { patch })
 
     if (decision.effect === 'ask') {
+      // Another reason may have come after the first look, such as a web site.
+      const always = !decision.reasons.length ? group : decision.packages && decision.reasons.length === 1 ? 'packages' : undefined
       const old = names && (await Promise.all(names.map((n) => run.checkpoint!.version(n))))
-      const answer = await this.question(run, call, e.id, decision.reasons, decision.reasons.length ? undefined : group)
+      const answer = await this.question(run, call, e.id, decision.reasons, always)
       if (over()) return
       if (answer.choice === 'deny') return refuse(this.denied(run, shell ? String(call.input.command) : '', answer.note))
-      if (answer.choice === 'always' && group && !decision.reasons.length) {
-        if (group === 'edits' || group === 'shell') this.permit(group, 'always', run.task, project.id); else this.mcp!.permit(group, 'always', run.task)
+      if (answer.choice === 'always' && always) {
+        if (isOwnRule(always)) this.permit(always, 'always', run.task, project.id); else this.mcp!.permit(always, 'always', run.task)
         this.recheck()
       }
       if (old && (await Promise.all(names!.map((n) => run.checkpoint!.version(n)))).some((v, i) => v !== old[i])) return refuse('The file changed while the user was deciding. Read it again, then repeat the edit.')
@@ -1691,7 +1710,7 @@ export class Brain {
       const a = await this.question(run, call, e.id, reasons, always, always === 'sites' ? wanted : undefined)
       if (over()) return false
       if (a.choice !== 'deny' && always === 'sites') this.allowSites(run, wanted, a.choice === 'always')
-      else if (a.choice === 'always' && always) { this.permit(always as 'edits' | 'shell', 'always', run.task, run.project); this.recheck() }
+      else if (a.choice === 'always' && always) { this.permit(always as OwnRule, 'always', run.task, run.project); this.recheck() }
       if (a.choice !== 'deny') return true
       await refuse(this.denied(run, call.tool === 'start_test' ? text(input.command) : '', a.note))
       return false
@@ -1773,9 +1792,9 @@ export class Brain {
       if (before) return refuse(before)
       if (!checks.length) return refuse('Add the list of checks: what the task asks for that can be seen or tried.')
       if (!isPage(command)) {
-        const rules: Rules = { edits: 'ask', shell: this.permitted(run, 'shell') ? 'always' : 'ask', commands: this.project(run.project).commands }, d = decide({ action: 'shell', resources: [], tool: 'shell', input: { command }, files: null, outside: false }, run.folder, rules, true)
+        const d = decide({ action: 'shell', resources: [], tool: 'shell', input: { command }, files: null, outside: false }, run.folder, this.rulesOf(run), true)
         if (d.effect === 'deny') return refuse(d.message!)
-        if (d.effect === 'ask' && !(await ask(d.reasons, d.reasons.length ? undefined : 'shell'))) return
+        if (d.effect === 'ask' && !(await ask(d.reasons, d.packages ? 'packages' : d.reasons.length ? undefined : 'shell'))) return
       }
       await this.closeTrial(run)
       if (!(await begin())) return
@@ -2033,12 +2052,19 @@ const MAX_PICTURES = 30
 const CLOSED = /^The page needs |^A picture on the page does not load: https?:\/\/(?!localhost|127\.0\.0\.1)/
 const sameStep = (tool: string, target: string) => `${tool} ${target}`
 const UNDONE = 'Undone:'
+/** pip could not reach its site. It says it like this also when a program calls it. */
+const NO_PACKAGE = /No matching distribution found for|Could not find a version that satisfies the requirement/
+/** What programs say when they ask for input and there is none. */
+const WANTS_KEY = /EOFError: EOF when reading a line|Press (any key|enter|return) to (continue|exit|close|quit)/i
 const NO_NETWORK = /ENOTFOUND|EAI_AGAIN|ENETUNREACH|getaddrinfo|10013|10051|10065|11001|11002|11003|could not resolve|name could not be resolved|unable to connect|failed to establish a new connection|NameResolutionError/i
 const NO_ACCESS = /access (is|to the path .* is) denied|PermissionError|EACCES|EPERM|UnauthorizedAccess|permission denied/i
 /** Errors are shown anyway. At the end of a command, 2>&1 only makes Windows PowerShell report a false error for every program that writes there. */
 const tidyCommand = (command: string): string => (/^[^>]*\s2>&1\s*(\|\s*Out-String\s*)?$/i.test(command) ? command.replace(/\s2>&1\s*(\|\s*Out-String\s*)?$/i, '') : command)
 const clip = (text: string): string => (text.length > 60_000 ? `${text.slice(0, 20_000)}\n\n… shortened …\n\n${text.slice(-40_000)}` : text)
-const toProject = (r: Row): BrainProject => ({ id: r.id, name: r.name, folder: r.folder, edits: r.edits, shell: r.shell, commands: JSON.parse(r.commands), localOnly: !!r.local_only, rescue: r.rescue, sites: JSON.parse(r.sites) })
+/** Permissions of a project. All others belong to a tool server. */
+export type OwnRule = 'edits' | 'shell' | 'packages'
+export const isOwnRule = (group: string): group is OwnRule => ['edits', 'shell', 'packages'].includes(group)
+const toProject = (r: Row): BrainProject => ({ id: r.id, name: r.name, folder: r.folder, edits: r.edits, shell: r.shell, packages: r.packages, commands: JSON.parse(r.commands), localOnly: !!r.local_only, rescue: r.rescue, sites: JSON.parse(r.sites) })
 
 function object(text: unknown): Record<string, unknown> | undefined { try { const v = JSON.parse(String(text)); return v && typeof v === 'object' && !Array.isArray(v) ? v : undefined } catch { return undefined } }
 /** Tools that Zorqel answers itself. */

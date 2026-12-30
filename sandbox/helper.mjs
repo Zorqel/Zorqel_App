@@ -74,6 +74,8 @@ async function start({ request, limits, ports }) {
     program.standardOutput?.on('data', (data) => post({ type: 'out', data }))
     program.standardError?.on('data', (data) => post({ type: 'err', data }))
     program.standardInput?.on('error', () => {})
+    // Nobody can type here. Without this, a program that asks for a key would wait until its time is over. The relay needs its input, and closes that of the program itself.
+    if (!ports) program.standardInput?.end()
     const drained = Promise.all([program.standardOutput, program.standardError].map((s) => s && new Promise((r) => { s.once('end', r); s.once('close', r); s.once('error', r) })))
     post({ type: 'started' })
     const { exitCode, timedOut } = await program.wait()

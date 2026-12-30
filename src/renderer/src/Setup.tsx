@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { SetupState, ToolId } from '../../shared/types'
 import { call, formatSize } from './api'
-import { copy } from './markdown'
 import { Confirm, Dialog, ErrorText, useAction } from './ui'
 
-const STATE = { ready: 'Ready', action: 'Needs action', optional: 'Optional', unsupported: 'Not supported' }
+const STATE = { ready: 'Ready', action: 'Needs action', unsupported: 'Not supported' }
 
 /** Shown once, before the sandbox runs for the first time. */
 export function Notice({ onDone }: { onDone: (state: SetupState | null) => void }) {
@@ -23,7 +22,6 @@ export function Notice({ onDone }: { onDone: (state: SetupState | null) => void 
 /** Each part with its state, and one button where something can be done. */
 export function SetupList({ state, onState }: { state: SetupState; onState: (s: SetupState) => void }) {
   const { busy, error, run } = useAction()
-  const [copied, setCopied] = useState(false)
   const go = (work: () => Promise<SetupState>) => void run(async () => onState(await work()))
   return (
     <>
@@ -34,8 +32,7 @@ export function SetupList({ state, onState }: { state: SetupState; onState: (s: 
           {i.fix && <div className="row"><button type="button" className="primary" disabled={busy} onClick={() => (i.fix!.id === 'update' ? void run(() => call('setup.update')) : go(() => call('setup.repair')))}>{i.fix.label}</button><span className="hint">{i.fix.about}</span></div>}</li>
       ))}</ul>
       <ErrorText text={error} />
-      <div className="row"><button type="button" disabled={busy} onClick={() => go(() => call('setup.check'))}>{busy ? 'Checking…' : 'Check again'}</button><button type="button" disabled={busy} title="Removes leftovers of earlier tests and repeats the test. Your projects are not touched." onClick={() => go(() => call('setup.repair'))}>Repair</button>
-        <button type="button" disabled={busy} title="Without keys, your name or private folders" onClick={() => void run(async () => { setCopied(await copy(await call('setup.report'))); setTimeout(() => setCopied(false), 2000) })}>{copied ? 'Copied' : 'Copy report'}</button></div>
+      <div className="row"><button type="button" disabled={busy} onClick={() => go(() => call('setup.check'))}>{busy ? 'Checking…' : 'Check again'}</button><button type="button" disabled={busy} title="Removes leftovers of earlier tests and repeats the test. Your projects are not touched." onClick={() => go(() => call('setup.repair'))}>Repair</button></div>
     </>
   )
 }
