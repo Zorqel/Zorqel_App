@@ -748,3 +748,8 @@ The owner wanted this. It replaces "off by default" in D46.
 - When memory is short, the processor reads them, before drafting is given up. The page says so.
 - When only this part cannot be downloaded, the model is installed without it, and the page says why there are no pictures. Zorqel does not download it by itself at a later start.
 - **Not measured yet:** how much graphics memory it takes with the recommended context, and whether answers get slower. On the real card it ran only with a smaller context (D46).
+
+## D51. The tests by hand, and the name of the publisher (2026-12-31)
+
+- The owner went through the steps for the PC with the RX 7800 XT and the laptop, and reported that all tests passed. The way between the two networks was a tunnel of the owner's own. The numbers for pictures on the graphics card (D50) were not reported yet. Tailscale, a real old driver and a changed address were not part of it.
+- Windows shows "Zorqel Digital" as the publisher. The licence names it too.

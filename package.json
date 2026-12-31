@@ -4,7 +4,7 @@
   "version": "0.2.0-beta",
   "description": "Local-first AI chat and coding for Windows",
   "license": "MIT",
-  "author": "Zorqel contributors",
+  "author": "Zorqel Digital",
   "private": true,
   "type": "module",
   "main": "out/main/index.js",
