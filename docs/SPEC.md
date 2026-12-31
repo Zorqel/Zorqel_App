@@ -35,13 +35,14 @@ Record any change to these in `docs/DECISIONS.md`.
 - **Storage**: SQLite with versioned migrations.
 - **API keys**: encrypted with Windows user-level protection, such as Electron `safeStorage`. Never store keys in plain text, logs, the database, exports or git.
 - **Local models**: any OpenAI-compatible server. It may run on this PC or on a **remote PC that Zorqel cannot control**. Zorqel can only send requests to it and read what it reports. It cannot start, stop or configure it.
+- **Built-in local models** (section 4.1): Strata, MIT licensed, https://github.com/Niko1221/Strata. A pinned, unmodified version in its own process and folder, behind our own interface so it can be replaced later. Zorqel starts, stops and configures only the engine that it installed itself.
 - **Sandbox**: Microsoft Execution Containers (MXC, MIT, https://github.com/microsoft/mxc), a pinned stable version. Only its ProcessContainer backend is used. No experimental backends for normal tasks, and never its audit mode. It runs in a helper process of its own.
 - **Installer**: a normal Windows `.exe` installer, with an uninstaller that asks before deleting user data.
 - **Licence**: MIT for Zorqel. Include `THIRD_PARTY_NOTICES.md` and keep all required licence notices. Songe (Apache 2.0, https://github.com/sous-labs/songe) may be studied as prior art. If any of its code is reused, follow its licence.
 
-Electron security is required: context isolation on, Node integration off in the interface, sandboxed renderer, validated IPC messages, and a strict content security policy. Bind background servers to `127.0.0.1` with a random password.
+Electron security is required: context isolation on, Node integration off in the interface, sandboxed renderer, validated IPC messages, and a strict content security policy. Bind background servers to `127.0.0.1` with a random password. The one exception is sharing a model (section 4.2), which is off until the user turns it on.
 
-**My setup:** Zorqel runs on my Windows laptop. My local model is Qwen4 35B A3B, served by llama.cpp on another PC with an AMD Radeon RX 9070 XT (16 GB) and 32 GB of RAM. Do not hardcode any of this. Other users will have different hardware.
+**My setup:** Zorqel runs on my Windows laptop. My local model is Qwen4 35B A3B, served by Strata on another PC with an AMD Radeon RX 7800 XT (16 GB) and 32 GB of RAM. A second PC has an RX 9070 XT (16 GB) and is not available for tests at the moment. Do not hardcode any of this. Other users will have different hardware.
 
 ## 4. Connections
 
@@ -67,6 +68,32 @@ Electron security is required: context isolation on, Node integration off in the
 - Temperature, top P, top K, min P, presence penalty, reasoning level, keeping earlier reasoning, maximum output and the agent context limit. Each has a "use server value" choice, which is the default and sends nothing. Hide settings that a provider does not accept.
 - Presets come from the model makers' official pages.
 - Each local model can have its own system prompt, for Chat, Brain or both. It is added after Zorqel's own instructions. It cannot replace tool rules or change permissions, and it is kept when the server is offline.
+
+### 4.1 Built-in local models
+
+- Zorqel is in control. It uses only the engine and the API server that belongs to it, never the engine's own app, chat, agent, tools or updates.
+- Optional. Without it, Zorqel works as before, and all other connections keep working.
+- The first version offers Qwen4 35B A3B only. The design allows more of the engine's models later.
+- **Check first:** graphics card, driver, processor, memory and disk space. Show "Runs well", "Will be slow" or "Too big" with the reason. Mark hardware that nobody has tested with Zorqel as "Not tested".
+- **One Install button.** Before it starts, show the size of the engine and the model, the folder and the licences. After that, ask nothing more, except where Windows itself asks.
+- Offer only engine versions that were tested with Zorqel, with a way back to the version before. Read packages from the engine's signed list, and check signatures and checksums. The engine never updates itself or looks for updates.
+- Model files come only from Hugging Face, with fixed checksums. Downloads can be paused, resumed and checked. The user chooses the drive, can reuse files they already have, and can delete the model.
+- After installing, test one answer and one tool call. When memory runs out, lower the settings and try again. Save what worked.
+- Connect the model to Chat and Brain with its real context size. Its calls go through the gateway like all others.
+- Start, Stop and Restart. Unload after an adjustable idle time and load again when needed. The engine ends when Zorqel closes or crashes. Never stop a server that Zorqel did not start, and never touch a Strata that the user installed.
+- Leave graphics memory free for Windows. When a program that Brain tests needs the graphics card and memory is short, say so and never let the PC freeze.
+- **Privacy:** after the download, the engine works without internet. Its web search, web pages, tools, remote pictures and tunnel are off. It writes no conversations to the disk. Its logs contain none and are deleted with the model.
+- **Monitor:** model state, writing and reading speed, context, active requests, graphics memory, graphics card use, temperature and memory, as the engine reports them. Show "Not available" instead of guessing. It must not slow the model down.
+
+### 4.2 Sharing a model
+
+- Off by default. When on, the user's other devices can use the built-in model through an OpenAI-compatible API, including another Zorqel.
+- The engine itself stays on `127.0.0.1`. Other devices reach only a small server of Zorqel's own, which passes on the listed model requests and the read-only monitor, and refuses everything else. Never share tools, files, chats, settings, or starting and stopping.
+- It listens only on the network that the user chose: the home network, or Tailscale for other networks. Recommend Tailscale, because it encrypts the connection. Say that the home network does not. Never open router ports or make a public tunnel.
+- Always require a strong random key. It is stored encrypted, never logged, and can be replaced. Show the address and the key with Copy buttons.
+- Show clearly when sharing is on and which devices are connected. Explain the question of the Windows firewall before it appears. Zorqel does not change the firewall itself.
+- While sharing is on, closing the window keeps Zorqel in the system tray, and Zorqel says so. "Quit" there ends everything. "Start with Windows" and "Keep this PC awake while sharing" are off by default.
+- On the other device, the address and the key are enough. A sleeping PC, a loading model, a busy model and a lost connection each have a clear message.
 
 ## 5. Zorqel Chat
 
@@ -238,16 +265,16 @@ The user can reset today, this week (from Monday, in local time) or all time. A 
 
 ## 8. Stages
 
-**Finished and approved:** research and plan, app and chat, Brain with one model, trouble detection, notes and progress page, Rescue mode.
+**Finished and approved:** research and plan, app and chat, Brain with one model, trouble detection, notes and progress page, Rescue mode, the sandbox, public release (0.1.0-beta and 0.1.1-beta).
 
-**Next: the sandbox, version 0.1.0-beta.** Four steps. After each one: run all tests, show the real output, say what works and what does not, and **stop**.
+**Next: built-in local models, version 0.2.0-beta.** Six steps. After each one: run all tests, show the real output, say what works and what does not, and **stop**.
 
-1. **Prove it works,** outside the main app: the support check and a real command, the SDK in our Electron version, Python and Node with packages and tests, a website in the preview, a Windows app, a game, and blocked access to private files, API keys, the internet and the home network. If blocking fails, do not go on.
-2. **Build the sandbox and the visual test** (section 6.8).
-3. **First-run setup** (section 6.9).
-4. **Final tests:** automated tests that try to escape the folder, network and process limits, also through links, child processes and project scripts. Test the installed app. Test the setup on a clean Windows without developer tools, or give the user exact steps for it. Build one small website, one Windows app and one game with the local model, and show the pictures and results of the visual test for each. The README says what the sandbox protects, what it does not, and which Windows it needs.
-
-**Then: public release.** README with screenshots and honest limits, setup guide, contribution guide, security policy, privacy page, licences and GitHub Actions for tests and builds. Check that the repository and its history contain no keys, private data or notes. Explain that Windows may warn about an unsigned installer. **Stop. I will publish it myself.**
+1. **Prove it works,** outside the main app, on a PC with the graphics card: chat, thinking, tool calls, cancelling, repeated long prompts and one full Brain task, compared with llama.cpp. List every download, page and connection of the engine. Then the same without internet. If tool calls are not reliable, do not go on.
+2. **Engine:** install, check, start, stop and go back.
+3. **The "Local models" page.**
+4. **Sharing.**
+5. **Monitor.**
+6. **Final tests** with the installed app on two PCs in different networks: full disk, interrupted download, too little memory, old driver, engine crash, sleep and wake, wrong key and a changed address. Prove that nothing works without the key and that only the listed pages can be reached. Update README, privacy page, security policy, guide and licences. **Stop. Nothing is published without approval.**
 
 ## 9. Testing
 

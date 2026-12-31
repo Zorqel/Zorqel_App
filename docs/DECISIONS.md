@@ -526,3 +526,17 @@ The owner's tasks Test1 and Test2 with a local model showed three faults of Zorq
 - **The logo** is the owner's registered one. Only its Z is used, cut out and not redrawn. It is not under the MIT licence, and README says so. Without the sidebar, a narrow strip with the logo and the button stays, so it can always be shown again, and it shows when Brain waits for an answer.
 - **The clean test (D36) is gone.** The owner found two sandboxes with similar names confusing, and nobody had ever run it in a real Windows Sandbox. MXC is the only sandbox now. The uninstaller still offers to turn Windows Sandbox off again where 0.1.0 turned it on. "Copy report" in the sandbox settings is gone too. What it was good for, the parts that do not work, is in the error log.
 - **Not tested:** a real update from one published version to the next. That is possible only with the version after this one.
+
+## D40. Built-in local models with Strata: the plan (2026-12-31)
+
+From reading the documents and code of Strata 0.2.47 (engine 0.1.99). Nothing was run yet. Step 1 has to prove it.
+
+- **Zorqel is in control.** Of Strata, only the engine and its API server are used, and its command line for setting up, starting and stopping. Not its app, chat, agent, tools, tunnel or updates. OpenCode stays the engine of Brain. Strata does the work of llama.cpp, which is another job.
+- **Other devices never reach Strata's server.** It also has pages for settings, loading and tools, and no switch was found that removes them all. A small server of Zorqel's own passes on the model API and the monitor only.
+- **Strata reports itself in `/props` like llama.cpp,** but its server has no `/v1/chat/completions/control`. Zorqel would take it for llama.cpp, fail to end long thinking, and interrupt the model instead. Strata must be recognised on its own and use its `reasoning_budget_tokens`.
+- **To turn off:** the automatic engine update of `strata launch` (`STRATA_NO_AUTO_UPDATE=1`), the daily look for updates (`STRATA_UPDATE_CHECK=0`), and the clean-up of left engines, which could meet a Strata of the user (`STRATA_KEEP_LEFTOVERS=1`).
+- **Conversations on the disk.** For Qwen4, the server turns on a lasting cache on the SSD by itself. `--conversation-spill-mib 0` should prevent it.
+- **Model files** are downloaded by Zorqel. Strata's own setting "Hugging Face" still falls back to ModelScope.
+- **The server may repair tool calls or ask the model again without telling** (`tool_call_recovery`, `tool_markup_retry`). Compare with and without.
+- **Graphics memory** can only be given back in part on NVIDIA cards. Unloading does not help while Brain tests a program, because the model is needed for the test. So memory is kept free from the start.
+- **Risk:** the project is three months old, had 15 releases in two weeks and no outside security audit. Only its newest version gets fixes.
