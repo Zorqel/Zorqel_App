@@ -1,9 +1,10 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { MODELS } from '../src/main/strata/catalog'
+import { FIRST, MODELS } from '../src/main/strata/catalog'
 import { connectStrata } from '../src/main/strata/connect'
-import { judge, recommend } from '../src/main/strata/hardware'
+import { judge, recommend, roomy } from '../src/main/strata/hardware'
 import { less, levelsOf, profile, type Parts } from '../src/main/strata/load'
 import { placeOf, RELEASES } from '../src/main/strata/release'
 import { Strata, type StrataOptions } from '../src/main/strata/strata'
@@ -18,7 +19,7 @@ afterEach(async () => { for (const c of open.splice(0).reverse()) await c() })
 async function setUp(more: StrataOptions = {}) {
   const kit = await strataKit(['1.0.0']), app = makeApp(), all: Strata[] = []
   const make = (extra: StrataOptions = {}) => {
-    const s = new Strata(kit.root, fetch, { ...kit.options, models: kit.several, releases: kit.releases, untested: true, ...more, ...extra })
+    const s = new Strata(kit.root, fetch, { ...kit.options, models: kit.several, releases: kit.releases, ...more, ...extra })
     connectStrata(s, app.connections, app.gateway)
     all.push(s)
     return s
@@ -122,7 +123,7 @@ describe('several models', () => {
   }, 40_000)
 
   it('takes over an installation from before there were several models', async () => {
-    const { kit, make, ask, app } = await setUp({ models: undefined as never }), first = kit.several[0]!, id = MODELS[0]!.id, known = [{ ...first, id }], old = make({ models: known })
+    const { kit, make, ask, app } = await setUp({ models: undefined as never }), first = kit.several[0]!, id = FIRST.id, known = [{ ...first, id }], old = make({ models: known })
     await old.install({ ...kit.mine, id })
     await old.configure({ context: 65_536 })
     await old.dispose()
@@ -138,27 +139,48 @@ describe('several models', () => {
     expect(app.connections.models().filter((m) => m.connectionId === BUILT_IN)).toHaveLength(1)
   })
 
-  it('offers only what ran on a real card, unless it is asked for the others', async () => {
-    const { kit, make } = await setUp(), ids = async (s: Strata) => (await s.choices()).map((c) => c.id)
-    expect(await ids(make({ untested: false }))).toEqual(['fake/F'])
-    expect(await ids(make())).toEqual(kit.several.map((m) => m.id))
-    expect((await make().choices()).map((c) => [c.id, c.tested, c.recommended])).toEqual([['fake/F', true, true], ['fake/BIG', false, false], ['qwen36/Q4', false, true], ['inkling/SQ', false, true]])
+  it('lists everything: first what fits on the card, then what shares, then what does not fit', async () => {
+    const { kit, make } = await setUp(), s = make()
+    expect((await s.choices()).map((c) => [c.id, c.level, c.recommended])).toEqual([['fake/F', 'well', true], ['fake/BIG', 'slow', false], ['fake/HUGE', 'too_big', false], ['qwen36/Q4', 'well', true], ['inkling/SQ', 'well', true]])
+    await expect(s.install({ folder: kit.files, reuse: true, id: 'fake/HUGE' })).rejects.toThrow('does not fit')
+    // The same list on another PC.
+    const small = make({ hardware: async () => ({ ...CARD, cards: [{ ...CARD.cards[0]!, memory: 6 * 1024 ** 3 }], memory: 8 * 1024 ** 3 }) })
+    expect((await small.choices()).slice(0, 3).map((c) => [c.id, c.level])).toEqual([['fake/F', 'slow'], ['fake/HUGE', 'too_big'], ['fake/BIG', 'too_big']])
     mkdirSync(path.join(kit.dir, 'none'))
     expect(() => make().choose(path.join(kit.dir, 'none'), true, 'fake/BIG')).toThrow('BIG.gguf and BIG-2.bin')
+  })
+
+  it('puts a model together that is stored in pieces, also after an interruption, and checks the whole', async () => {
+    const { kit, make, ask, get } = await setUp(), first = kit.several[0]!, [a, b] = [Buffer.alloc(70_000, 'one'), Buffer.alloc(40_000, 'two')], sha = (x: Buffer) => createHash('sha256').update(x).digest('hex'), web = first.files[0]!.url.replace(/model\.gguf$/, '')
+    kit.served.set('/model/P.a', a); kit.served.set('/model/P.b', b)
+    const pieces = [{ name: 'P.a', url: `${web}P.a`, size: a.length, sha256: sha(a) }, { name: 'P.b', url: `${web}P.b`, size: b.length, sha256: sha(b) }], whole = Buffer.concat([a, b])
+    const s = make({ models: [{ ...first, id: 'fake/P', build: 'P', files: [{ name: 'P.gguf', url: '', size: whole.length, sha256: sha(whole), pieces }, { ...first.files[0]!, name: 'sub/more.bin' }] }] }), dir = kit.get.folder
+    // As if the PC was turned off while it was put together.
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(path.join(dir, 'P.gguf.joining'), Buffer.concat([a, b.subarray(0, 9)]))
+    await s.install(get('fake/P'))
+    expect(kit.asked.filter((x) => x.url.startsWith('/model/P')).map((x) => x.url), 'the first piece was still there').toEqual(['/model/P.b'])
+    expect(readFileSync(path.join(dir, 'P.gguf')).equals(whole)).toBe(true)
+    expect(readdirSync(dir).sort()).toEqual(['P.gguf', 'eyes.gguf', 'sub'])
+    expect(await ask()).toBe('Hello from 1.0.0')
+    await s.remove({ files: true })
+    expect(existsSync(dir)).toBe(false)
   })
 })
 
 describe('the real list', () => {
   const pc = (name: string, gb: number, memory: number) => ({ ...CARD, cards: [{ name, vendor: 'amd' as const, memory: gb * 1024 ** 3 - 16e6, driver: CARD.cards[0]!.driver }], memory: memory * 1024 ** 3 - 100_000_000 })
-  const best = (h: typeof CARD) => Object.fromEntries([...new Set(MODELS.map((m) => m.family))].map((family) => [family, recommend(MODELS.filter((m) => m.family === family).map((m) => ({ build: m.build, bytes: m.files.reduce((n, f) => n + f.size, 0), ...judge(h, m) })))?.build ?? null]))
+  const list = (h: typeof CARD, group: string) => MODELS.filter((m) => m.group === group).map((m) => ({ label: m.label, bytes: m.memory, roomy: roomy(h, m), ...judge(h, m) }))
+  const best = (h: typeof CARD) => Object.fromEntries([...new Set(MODELS.map((m) => m.group))].map((group) => [group, recommend(list(h, group))?.label ?? null]))
   const level = (h: typeof CARD, id: string) => judge(h, MODELS.find((m) => m.id === id)!).level
 
   it('has fixed revisions and checksums from Hugging Face, and a package of the engine for each', () => {
     expect(new Set(MODELS.map((m) => m.id)).size).toBe(MODELS.length)
     for (const m of MODELS) {
       for (const f of [...m.files, ...(m.pictures ? [m.pictures] : []), ...(m.drafter ? [m.drafter] : [])]) {
-        expect(f.url, m.id).toMatch(/^https:\/\/huggingface\.co\/[\w.-]+\/[\w.-]+\/resolve\/[0-9a-f]{40}\/[\w./-]+$/)
-        expect([f.sha256.length, f.size > 1e7, /^[\w.-]+$/.test(f.name)], f.name).toEqual([64, true, true])
+        for (const x of f.pieces ?? [f]) expect(x.url, m.id).toMatch(/^https:\/\/huggingface\.co\/[\w.-]+\/[\w.-]+\/resolve\/[0-9a-f]{40}\/[\w./-]+$/)
+        if (f.pieces) expect(f.pieces.reduce((n, x) => n + x.size, 0)).toBe(f.size)
+        expect([/^[0-9a-f]{64}$/.test(f.sha256), f.size > 0, /^(tokenizer\/)?[\w.-]+$/.test(f.name)], f.name).toEqual([true, true, true])
       }
       expect(RELEASES[0]!.sizes[m.engine], m.engine).toBeDefined()
       expect(m.fields.every((k) => LOAD_FIELDS.some((f) => f.key === k))).toBe(true)
@@ -168,12 +190,20 @@ describe('the real list', () => {
     for (const m of MODELS) for (const f of [...m.files, ...(m.pictures ? [m.pictures] : [])]) { const key = `${m.family}/${f.name}`; expect(names.get(key) ?? f.sha256, key).toBe(f.sha256); names.set(key, f.sha256) }
   })
 
-  it('recommends a version for the PC, and says honestly what is too big', () => {
-    expect(best(CARD)).toEqual({ 'qwen4-35b-a3b': 'UD-IQ4_XS', qwen36: 'UD-Q4_K_XL', ornith: 'Q4_K_M', 'inkling-2-mini': 'SQ-20', glimmer: 'GSQ-RCO-IQ3_XXS' })
-    expect([level(CARD, 'qwen36/Q8_0'), level(CARD, 'ornith/Q5_K_M'), level(CARD, 'glimmer/GSQ-RCO-IQ3_S')]).toEqual(['too_big', 'slow', 'slow'])
-    // More of everything: the larger versions. Less: the smallest, and it says that it will be slow, or nothing.
-    expect(best(pc('AMD Radeon RX 7900 XTX', 24, 64))).toMatchObject({ qwen36: 'Q8_0', ornith: 'Q8_0', 'inkling-2-mini': 'SQ-20', glimmer: 'GSQ-RCO-IQ3_S' })
-    expect([best(pc('AMD Radeon RX 6600', 8, 16)), level(pc('AMD Radeon RX 6600', 8, 32), 'inkling-2-mini/SQ-10')]).toEqual([{ 'qwen4-35b-a3b': null, qwen36: null, ornith: null, 'inkling-2-mini': 'SQ-10', glimmer: 'GSQ-RCO-IQ2_XS' }, 'slow'])
+  it('has all the models of Strata, and works out for each PC what fits', () => {
+    expect([...new Set(MODELS.map((m) => m.model))]).toEqual(['Qwen3.8 Flash Next', 'Qwen3.6 35B A3B', 'Hy4 Flash', 'Inkling 2 Mini', 'Ling 3.2 Air', 'NemoChonk Nano 95B A7B', 'Qwen4 35B A3B', 'Muse Glimmer 1.5 30B', 'DeepSeek V4.1 Flash'])
+    const count = (h: typeof CARD, group: string) => Object.fromEntries((['well', 'slow', 'too_big'] as const).map((l) => [l, list(h, group).filter((x) => x.level === l).length]))
+    // 16 GB and 32 GB, as in step 1.
+    expect(level(CARD, FIRST.id), 'measured: 14 GB on the card, and the rest beside it').toBe('slow')
+    expect(best(CARD)).toMatchObject({ 'qwen4-35b-a3b': 'UD-IQ4_XS', 'qwen3.6-35b-a3b': 'UD-Q4_K_XL', 'inkling-2-mini': 'GSQ-RCO-IQ3_S', glimmer: 'GSQ-RCO-IQ3_XXS', 'hy4-flash': null, 'ling-3.2-air': null, 'deepseek-v4.1-flash': null })
+    expect(count(CARD, 'glimmer').well).toBeGreaterThan(0)
+    expect(level(CARD, 'coder/IQ1_M'), 'the only Flash Next that Strata names for such a PC, besides Gyro').toBe('slow')
+    expect(['qwen/IQ3_S', 'nemochonk/Ultra', 'qwen36/Q8_0', 'ling-3.2-air/SQ-96'].map((id) => level(CARD, id))).toEqual(['too_big', 'too_big', 'too_big', 'too_big'])
+    // A small PC, a large one, and one without a card that can do it.
+    const small = pc('AMD Radeon RX 6600', 8, 16), large = pc('AMD Radeon RX 7900 XTX', 24, 128)
+    expect([level(small, 'inkling-2-mini/SQ-10'), level(small, FIRST.id), best(small)['qwen3.6-35b-a3b']]).toEqual(['slow', 'too_big', null])
+    expect([level(large, FIRST.id), level(large, 'qwen/IQ3_S'), level(large, 'ling-3.2-air/SQ-96'), level(large, 'deepseek41/GSQ-RCO-IQ1_S')]).toEqual(['well', 'slow', 'slow', 'slow'])
+    expect(new Set(MODELS.map((m) => judge({ ...CARD, cards: [] }, m).level))).toEqual(new Set(['unsupported']))
     expect(judge(CARD, MODELS.find((m) => m.family === 'inkling-2-mini')!).use).toEqual({ backend: 'hip', variant: 'rdna3' })
   })
 

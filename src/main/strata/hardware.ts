@@ -89,29 +89,32 @@ function noteFor(card: Card, processor: Processor): string | null {
 }
 
 /**
- * Says how a version of a model will run. The disk is checked apart from this, because the model can go to another drive.
- * An estimate from the sizes. Only the cards in `ran` were really used with it.
+ * Says how a version of a model will run on this PC, whichever it is. The disk is checked apart from this, because the model can go to another drive.
+ * An estimate from sizes. well: all of it is on the graphics card. slow: it shares graphics memory and memory. too_big: both together are not enough.
  */
-export function judge(h: Hardware, m: Pick<ModelOffer, 'files' | 'engine' | 'ran' | 'fit'>): Verdict {
+export function judge(h: Hardware, m: Pick<ModelOffer, 'memory' | 'engine' | 'ran' | 'fit' | 'spare'>): Verdict {
   const cards = [...h.cards].sort((a, b) => b.memory - a.memory), fits = cards.map((card) => ({ card, use: packageFor(card, m.engine) }))
   const best = fits.find((f) => typeof f.use !== 'string')
   if (!best) return { level: 'unsupported', tested: false, reason: fits.length ? String(fits[0]!.use) : 'Windows reports no graphics card.', note: null, card: cards[0] ?? null, use: null }
   if (h.processor.avx2 === false) return { level: 'unsupported', tested: false, reason: `The processor is too old (${h.processor.name}). The engine needs one with AVX2. Intel Core has it since about 2013, and AMD Ryzen always.`, note: null, card: best.card, use: null }
   const { card } = best, note = noteFor(card, h.processor), use = best.use as { backend: string; variant: string }, has = `This PC has ${card.name} with ${amount(card.memory)}, and ${amount(h.memory)} of memory.`
-  // Windows keeps a part of the memory for itself, so 32 GB show as a little less.
-  const tested = h.memory > 30 * GB && m.ran.some((name) => new RegExp(`\\b${name}\\b`, 'i').test(card.name)), say = (level: Level, why = ''): Verdict => ({ level, tested, reason: why ? `${has} ${why}` : has, note, card, use })
-  const size = m.files.reduce((n, f) => n + f.size, 0), all = h.memory + card.memory
-  // Room on the card for the conversation, the extra parts, and Windows.
-  if (size + (m.fit === 'all' ? 4 : 3) * GB <= card.memory) return say('well', 'It fits on the graphics card as a whole.')
-  if (card.memory < 7 * GB || all < size + 8 * GB || (m.fit === 'copy' && h.memory < size + 8 * GB)) return say('too_big', 'That is not enough for this version.')
-  if (m.fit === 'all') return say('slow', 'It does not fit on the graphics card as a whole.')
-  if (card.memory < 15 * GB || h.memory < 30 * GB) return say('slow', 'It fits, but much of it stays outside of the graphics card.')
-  if (all < size + 12 * GB || (m.fit === 'copy' && h.memory < size + 10 * GB)) return say('slow', 'It just fits, and little memory is left for other programs.')
-  return say('well')
+  const tested = m.ran.some((name) => new RegExp(`\\b${name}\\b`, 'i').test(card.name)), say = (level: Level, why: string): Verdict => ({ level, tested, reason: `${has} ${why}`, note, card, use }), needs = `This version needs about ${amount(m.memory)} for the model alone.`
+  // Room on the card for the conversation, the extra parts and Windows.
+  if (m.memory + (m.fit === 'dense' ? 4 : 3) * GB <= card.memory) return say('well', 'All of it fits on the graphics card.')
+  if (card.memory < 5.5 * GB || h.memory + card.memory < m.memory + (m.spare ?? 8) * GB || (m.fit === 'copy' && h.memory < m.memory + 8 * GB)) return say('too_big', `${needs} That does not fit.`)
+  return say('slow', m.fit === 'dense' ? `${needs} A part of it goes into the normal memory, which makes this kind of model much slower.` : `${needs} It shares graphics memory and normal memory, so it is slower than one that fits on the card.`)
 }
 
-/** The version to recommend: one that ran on such a card, then the largest that runs well, then the smallest that runs at all. Larger versions are more exact. */
-export function recommend<T extends { level: Level; tested: boolean; bytes: number }>(versions: T[]): T | null {
-  const well = versions.filter((v) => v.level === 'well'), large = (a: T, b: T) => b.bytes - a.bytes
-  return well.filter((v) => v.tested).sort(large)[0] ?? well.sort(large)[0] ?? versions.filter((v) => v.level === 'slow').sort((a, b) => a.bytes - b.bytes)[0] ?? null
+/**
+ * The version to recommend: one that ran on such a card, then the largest that fits on the card. Otherwise the largest that shares with
+ * at least 4 GB left over, and then the smallest that runs at all. Larger versions are more exact.
+ */
+export function recommend<T extends { level: Level; tested: boolean; bytes: number; roomy: boolean }>(versions: T[]): T | null {
+  const large = (list: T[]) => [...list].sort((a, b) => b.bytes - a.bytes)[0], runs = versions.filter((v) => v.level === 'well' || v.level === 'slow'), shares = runs.filter((v) => v.level === 'slow')
+  return large(runs.filter((v) => v.tested)) ?? large(runs.filter((v) => v.level === 'well')) ?? large(shares.filter((v) => v.roomy)) ?? shares.sort((a, b) => a.bytes - b.bytes)[0] ?? null
+}
+/** Some memory is left over next to a model that shares it. */
+export const roomy = (h: Hardware, m: Pick<ModelOffer, 'memory' | 'fit' | 'spare'>): boolean => {
+  const card = Math.max(0, ...h.cards.map((c) => c.memory))
+  return h.memory + card >= m.memory + ((m.spare ?? 8) + 4) * GB && (m.fit !== 'copy' || h.memory >= m.memory + 10 * GB)
 }

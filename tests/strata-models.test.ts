@@ -8,8 +8,8 @@ import { connectStrata } from '../src/main/strata/connect'
 import { Strata } from '../src/main/strata/strata'
 import { brainKit } from './brain-kit'
 
-// Every built-in model with the real engine on a real graphics card. A version is only offered to users after this passed for it, and its
-// card is entered in `ran` in src/main/strata/catalog.ts. It downloads much, so it runs only when asked:
+// Built-in models with the real engine on a real graphics card. After it passed, the card can be entered in `RAN` in src/main/strata/catalog.ts.
+// It downloads much, so it runs only when asked:
 // ZORQEL_TRY         versions, for example "ornith/Q4_K_M glimmer/GSQ-RCO-IQ3_XXS"
 // ZORQEL_TRY_HOME    short folder for the engine
 // ZORQEL_TRY_MODELS  folder for models that are downloaded
@@ -47,7 +47,7 @@ describe.skipIf(!ids.length || !home || !folder)('built-in models on this PC', (
   }
   beforeAll(async () => {
     k = await brainKit('strata-models')
-    s = new Strata(home!, local, { folder: folder!, untested: true })
+    s = new Strata(home!, local, { folder: folder! })
     connectStrata(s, k.app.connections, k.app.gateway)
     let before = ''
     s.onChange = (x) => { if (x.text !== before) { before = x.text; note({ at: new Date().toISOString().slice(11, 19), phase: x.phase, text: x.text }) } }

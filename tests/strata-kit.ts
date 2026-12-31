@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { Hardware } from '../src/main/strata/hardware'
-import { MODELS } from '../src/main/strata/catalog'
+import { FIRST } from '../src/main/strata/catalog'
 import type { Release } from '../src/main/strata/release'
 import type { ModelOffer } from '../src/main/strata/catalog'
 
@@ -89,7 +89,7 @@ setTimeout(() => server.listen(Number(arg('--port')), arg('--host'), () => conso
 export const CARD: Hardware = { cards: [{ name: 'AMD Radeon RX 7800 XT', vendor: 'amd', memory: 0x3ff000000, driver: '32.0.32031.5009' }], processor: { name: 'AMD Ryzen 7 5700X', avx2: true }, memory: 32 * 1024 ** 3 - 100_000_000, free: 100 * 1024 ** 3 }
 const GGUF = Buffer.alloc(200_000, 'GGUF'), EYES = Buffer.alloc(50_000, 'EYES')
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex')
-const FAKE: ModelOffer = { id: 'fake/F', name: 'Fake', by: 'nobody', licence: 'none', page: 'https://huggingface.co/x/y', family: 'fake', build: 'F', about: 'the only one', engine: 'q4_lite', ran: ['RX 7800 XT'], context: 131_072, files: [], fields: MODELS[0]!.fields }
+const FAKE: ModelOffer = { id: 'fake/F', group: 'fake', model: 'Fake', label: 'F', memory: 5e9, name: 'Fake', by: 'nobody', licence: 'none', page: 'https://huggingface.co/x/y', family: 'fake', build: 'F', about: 'the only one', engine: 'q4_lite', ran: ['RX 7800 XT'], context: 131_072, files: [], fields: FIRST.fields }
 
 /** A web server with signed packages of invented versions, and a folder with a "model" whose mode.json says how the engine behaves. */
 export async function strataKit(versions: string[]) {
@@ -132,9 +132,10 @@ export async function strataKit(versions: string[]) {
   const HELP = Buffer.alloc(30_000, 'HELP')
   served.set('/model/helper.bin', HELP)
   const several: ModelOffer[] = [rich,
-    { ...rich, id: 'fake/BIG', build: 'BIG', about: 'a larger one', ran: [], files: [other('BIG'), { ...model.files[0]!, name: 'BIG-2.bin' }] },
-    { ...rich, id: 'qwen36/Q4', name: 'Second', family: 'qwen36', build: 'Q4', ran: [], about: 'with the general engine', engine: 'strata', drafts: 2, files: [other('Q4')], fields: ['context', 'drafting', 'pictures', 'temperature'] },
-    { ...rich, id: 'inkling/SQ', name: 'Third', family: 'inkling', build: 'SQ', ran: [], about: 'with a helper', engine: 'inkling2', drafts: 1, files: [other('SQ')], drafter: { name: 'helper.bin', url: `${web}/model/helper.bin`, size: HELP.length, sha256: sha(HELP) }, fields: ['context', 'drafting', 'pictures'] }]
+    { ...rich, id: 'fake/HUGE', build: 'HUGE', label: 'HUGE', about: 'for a very large PC', ran: [], memory: 90e9 },
+    { ...rich, id: 'fake/BIG', build: 'BIG', label: 'BIG', about: 'a larger one', ran: [], memory: 25e9, files: [other('BIG'), { ...model.files[0]!, name: 'BIG-2.bin' }] },
+    { ...rich, id: 'qwen36/Q4', group: 'second', model: 'Second', name: 'Second', family: 'qwen36', build: 'Q4', label: 'Q4', ran: [], about: 'with the general engine', engine: 'strata', drafts: 2, files: [other('Q4')], fields: ['context', 'drafting', 'pictures', 'temperature'] },
+    { ...rich, id: 'inkling/SQ', group: 'third', model: 'Third', name: 'Third', family: 'inkling', build: 'SQ', label: 'SQ', ran: [], about: 'with a helper', engine: 'inkling2', drafts: 1, files: [other('SQ')], drafter: { name: 'helper.bin', url: `${web}/model/helper.bin`, size: HELP.length, sha256: sha(HELP) }, fields: ['context', 'drafting', 'pictures'] }]
   for (const r of releases) r.files = `${web}/${r.version}/`
   const mode = (m: Record<string, unknown> = {}) => writeFileSync(path.join(files, 'mode.json'), JSON.stringify(m))
   mode()

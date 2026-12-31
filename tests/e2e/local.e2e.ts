@@ -28,7 +28,7 @@ test.afterAll(async () => { await app?.close(); delete process.env.ZORQEL_TEST_S
 
 test('shows before the installation whether the model runs, what is downloaded and where it goes', async () => {
   await openPage()
-  await expect(card()).toContainText('Runs well')
+  await expect(card().getByRole('img', { name: 'Fits on the graphics card' })).toBeVisible()
   await expect(card()).toContainText('195 KB')
   await expect(card()).toContainText('The part for pictures49 KB')
   await expect(card()).toContainText('Licence: none')

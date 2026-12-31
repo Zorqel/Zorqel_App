@@ -37,8 +37,16 @@ function served(own: Record<string, unknown>, set: LoadSettings): Record<string,
 /** No conversation on the disk, no repairs that nobody sees, and no browser window. */
 const RULES = { host: '127.0.0.1', open_browser: false, conversation_spill_persist: false, tool_call_recovery: false, tool_markup_retry: false }
 
+/** Models where Strata's set-up decides on everything but the size of the conversation and how it answers. */
+function whole(own: Record<string, unknown>, lower: Record<string, number>, set: LoadSettings): Profile {
+  const { api_key: _key, ...rest } = own, args = Array.isArray(own.args) ? own.args.map(String) : [], at = ['--max-context', '--ctx', '--context'].map((n) => args.indexOf(n)).find((i) => i >= 0)
+  if (at !== undefined) args[at + 1] = String(Math.min(set.context ?? Number(args[at + 1]), lower.context ?? Infinity))
+  else if (set.context !== null) args.push('--max-context', String(Math.min(set.context, lower.context ?? Infinity)))
+  return { ...rest, ...served(own, set), args, ...RULES, conversation_cache_gb: 0 }
+}
+
 /** The same for the engines of the other models. Their set-up gives the settings, and only what is named here is changed. */
-function others(engine: Exclude<Engine, 'q4_lite'>, own: Record<string, unknown>, lower: Record<string, number>, set: LoadSettings, parts: Parts, plain: Plain): Profile {
+function others(engine: 'strata' | 'inkling2' | 'glimmer', own: Record<string, unknown>, lower: Record<string, number>, set: LoadSettings, parts: Parts, plain: Plain): Profile {
   const { api_key: _key, ...rest } = own, args = Array.isArray(own.args) ? own.args.map(String) : [], more: Record<string, unknown> = {}
   const put = (name: string, value: number | string) => { const i = args.indexOf(name); if (i >= 0) args[i + 1] = String(value); else args.push(name, String(value)) }
   const drop = (name: string, value = true) => { const i = args.indexOf(name); if (i >= 0) args.splice(i, value ? 2 : 1) }
@@ -85,7 +93,8 @@ function others(engine: Exclude<Engine, 'q4_lite'>, own: Record<string, unknown>
  * Strata's own settings for this model, then the user's choice, then less when memory is short, with Zorqel's rules on top.
  * Only what is named here can change. No key is written here.
  */
-export function profile(own: Record<string, unknown>, lower: Record<string, number>, set: LoadSettings = RECOMMENDED, parts: Parts = NO_PARTS, plain: Plain = false, engine: Engine = 'q4_lite'): Profile {
+export function profile(own: Record<string, unknown>, lower: Record<string, number>, set: LoadSettings = RECOMMENDED, parts: Parts = NO_PARTS, plain: Plain = false, engine: Engine = 'q4_lite', asStrata = false): Profile {
+  if (asStrata || (engine !== 'q4_lite' && engine !== 'strata' && engine !== 'inkling2' && engine !== 'glimmer')) return whole(own, lower, set)
   if (engine !== 'q4_lite') return others(engine, own, lower, set, parts, plain)
   const { api_key: _key, ...rest } = own, args = Array.isArray(own.args) ? own.args.map(String) : [], more: Record<string, unknown> = {}
   const put = (name: string, value: number | string) => { const i = args.indexOf(name); if (i >= 0) args[i + 1] = String(value); else args.push(name, String(value)) }
@@ -118,7 +127,7 @@ export function profile(own: Record<string, unknown>, lower: Record<string, numb
 function facts(p: Profile) {
   const word = (name: string) => { const i = p.args.indexOf(name); return i < 0 ? null : p.args[i + 1] ?? null }
   return {
-    context: valueOf(p.args, '--max-context') ?? valueOf(p.args, '--ctx'), free: valueOf(p.args, '--vram-reserve-mib'), stay: valueOf(p.args, '--kv-resident'),
+    context: valueOf(p.args, '--max-context') ?? valueOf(p.args, '--ctx') ?? valueOf(p.args, '--context'), free: valueOf(p.args, '--vram-reserve-mib'), stay: valueOf(p.args, '--kv-resident'),
     drafts: !!p.qwen4_mtp || !!valueOf(p.args, '--mtp') || (!!p.drafting && p.drafting !== 'off'),
     answers: Math.max(Number(p.parallel ?? 1), valueOf(p.args, '--parallel') ?? 1),
     seesOnCard: !!(p.vision as any)?.gpu || word('--vision-reader') === 'gpu' || ['gpu', 'auto'].includes(word('--vision-mode') ?? '')

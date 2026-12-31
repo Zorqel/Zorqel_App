@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import type { Level, StrataChoice, StrataOffer, StrataPart, StrataState } from '../../shared/types'
+import type { StrataChoice, StrataOffer, StrataPart, StrataState } from '../../shared/types'
 import { call, formatSize, formatTime } from './api'
 import { LoadPart } from './LoadSettings'
 import { MonitorCard } from './Monitor'
+import { FITS, LevelIcon, Picker } from './Picker'
 import { SharePart } from './Share'
 import { Dialog, ErrorText, useAction } from './ui'
 
@@ -12,8 +13,6 @@ export function useStrata(): StrataState | null {
   return state
 }
 
-const LEVEL: Record<Level, string> = { well: 'Runs well', slow: 'Will be slow', too_big: 'Too big', unsupported: 'Not supported' }
-
 /** Settings: the models that Zorqel runs itself. */
 export function LocalModels() {
   const state = useStrata()
@@ -22,14 +21,15 @@ export function LocalModels() {
   const news = state && JSON.stringify([state.installed, state.chosen, state.pending])
   useEffect(() => { if (news) void call('strata.models').then(setChoices, () => {}) }, [news])
   if (!state) return null
-  const working = state.phase === 'installing' && !state.version, id = working ? state.id : picked ?? state.chosen ?? state.pending ?? state.id, choice = choices.find((c) => c.id === id)
+  const working = state.phase === 'installing' && !state.version, begin = choices.find((c) => c.id === state.id), fresh = (begin && begin.level !== 'well' && begin.level !== 'slow' && choices.find((c) => c.recommended)?.id) || state.id
+  const id = working ? state.id : picked ?? state.chosen ?? state.pending ?? fresh, choice = choices.find((c) => c.id === id)
   const first = !state.chosen && state.phase !== 'none'
   return (
     <div className="form local">
       <h3>A model on this PC</h3>
       <p className="hint">Zorqel can run a model itself, for Chat and for Brain. It costs nothing, and after the download it works without internet. You do not need this when your models run somewhere else.</p>
-      {choices.length > 1 && <Chooser choices={choices} id={id} disabled={working || first} onChoose={setPicked} />}
-      {working || first ? <Installing state={state} />
+      {choices.length > 1 ? <Chooser choices={choices} id={id} disabled={working} onChoose={setPicked} /> : !choices.length && <p className="hint" role="status">Looking at this PC…</p>}
+      {working || (first && id === state.id) ? <Installing state={state} />
         : id === state.chosen ? <><Installed state={state} /><LoadPart key={state.id} state={state} /><MonitorCard /></>
         : choice?.installed ? <Other choice={choice} state={state} />
         : <Offer key={id} id={id} choice={choice} said={state.pending === id ? state.text : ''} busyNow={['installing', 'starting', 'stopping'].includes(state.phase)} />}
@@ -38,17 +38,17 @@ export function LocalModels() {
   )
 }
 
-/** Two menus: the model, and its version. */
+/** Two menus: the model, and its version. The icons are worked out from the graphics card and the memory of this PC. */
 function Chooser({ choices, id, disabled, onChoose }: { choices: StrataChoice[]; id: string; disabled: boolean; onChoose: (id: string) => void }) {
-  const now = choices.find((c) => c.id === id) ?? choices[0]!, families = choices.filter((c, i) => choices.findIndex((x) => x.family === c.family) === i), versions = choices.filter((c) => c.family === now.family)
-  const start = (family: string) => { const list = choices.filter((c) => c.family === family); return (list.find((c) => c.installed) ?? list.find((c) => c.recommended) ?? list[0]!).id }
-  const say = (c: StrataChoice) => `${c.build}${c.recommended ? ', recommended for this PC' : ''}: ${LEVEL[c.level]}, ${formatSize(c.bytes)}${c.installed ? ', installed' : c.begun ? ', not finished' : ''}`
+  const now = choices.find((c) => c.id === id) ?? choices[0]!, models = choices.filter((c, i) => choices.findIndex((x) => x.group === c.group) === i), versions = choices.filter((c) => c.group === now.group)
+  const start = (group: string) => { const list = choices.filter((c) => c.group === group); return (list.find((c) => c.installed) ?? list.find((c) => c.recommended) ?? list[0]!).id }
+  const tags = (c: StrataChoice) => [...(c.recommended ? ['Recommended'] : []), ...(c.installed ? ['Installed'] : c.begun ? ['Not finished'] : [])]
   return (
     <div className="card" role="group" aria-label="Choose a model">
-      <label>Model<select value={now.family} disabled={disabled} onChange={(e) => onChoose(start(e.target.value))}>{families.map((f) => <option key={f.family} value={f.family}>{f.name}{choices.some((c) => c.family === f.family && c.installed) ? ', installed' : ''}</option>)}</select></label>
-      <label>Version<select value={now.id} disabled={disabled} onChange={(e) => onChoose(e.target.value)}>{versions.map((c) => <option key={c.id} value={c.id}>{say(c)}</option>)}</select></label>
-      <p className="hint">{now.build}: {now.about}.</p>
-      <p className="hint">Larger versions are more exact and need more memory. What is said here is an estimate for this PC{now.tested ? ', and this version ran on such a graphics card' : ''}.</p>
+      <Picker label="Model" value={now.group} disabled={disabled} onChoose={(g) => onChoose(start(g))} items={models.map((m) => ({ value: m.group, label: m.model, tags: choices.some((c) => c.group === m.group && c.installed) ? ['Installed'] : [] }))} />
+      <Picker label="Version" value={now.id} disabled={disabled} onChoose={onChoose} items={versions.map((c) => ({ value: c.id, label: c.label, about: c.about, tags: tags(c), size: formatSize(c.bytes), level: c.level }))} />
+      <div className="fits">{(['well', 'slow', 'too_big'] as const).map((l) => <span key={l}><LevelIcon level={l} />{FITS[l]}</span>)}</div>
+      <p className="hint">Worked out from the graphics card and the memory of this PC. Larger versions are more exact.</p>
     </div>
   )
 }
@@ -60,12 +60,12 @@ function Other({ choice, state }: { choice: StrataChoice; state: StrataState }) 
   const working = busy || ['installing', 'starting', 'stopping'].includes(state.phase)
   return (
     <section className="card" aria-label="An installed model">
-      <h2>{choice.name}, {choice.build}</h2>
+      <h2>{choice.name}, {choice.label}</h2>
       <p>It is installed. {state.name}, {state.build} is in use now, and only one can be loaded at a time.</p>
       <ErrorText text={error} />
       <div className="row"><button type="button" className="primary" disabled={working} onClick={() => void run(() => call('strata.use', choice.id))}>Use this model</button><button type="button" className="danger" disabled={working} onClick={() => setRemoving(true)}>Delete</button></div>
       <p className="hint">Changing takes up to a minute, and stops an answer that is being written. Choose the new one in Chat and in Brain too.</p>
-      {removing && <Remove title={`Delete ${choice.name}, ${choice.build}`} last={false} own onClose={() => setRemoving(false)} onYes={(files) => void run(() => call('strata.remove', { files, id: choice.id }))} />}
+      {removing && <Remove title={`Delete ${choice.name}, ${choice.label}`} last={false} own onClose={() => setRemoving(false)} onYes={(files) => void run(() => call('strata.remove', { files, id: choice.id }))} />}
     </section>
   )
 }
@@ -100,7 +100,8 @@ function Offer({ id, choice, said, busyNow }: { id: string; choice: StrataChoice
   return (
     <section className="card" aria-label={offer.model.name}>
       <header><div><h2>{offer.model.name}</h2><p className="hint">{offer.reason}</p></div>
-        <div className="row"><span className={`tag ${offer.level === 'well' ? 'allowed' : fits ? '' : 'not_allowed'}`}>{LEVEL[offer.level]}</span>{fits && !offer.tested && <span className="tag" title="Nobody has run Zorqel's own model on such a PC yet. The result is an estimate.">Not tested</span>}</div></header>
+        <LevelIcon level={offer.level} /></header>
+      {fits && !offer.tested && <p className="hint">The files are checked, but nobody has run this version with Zorqel on such a graphics card yet. If it does not start, the model you have now goes on.</p>}
       {said && <p className="warn" role="status">{said}</p>}
       {fits && offer.note && <p role="status">{offer.note}</p>}
       {fits && <>

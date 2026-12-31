@@ -68,7 +68,7 @@ async function start(): Promise<void> {
   // The engine's folder has a short name, because Windows limits how long a path is.
   // Only a build for development may use a stand-in for the engine, for its tests.
   const standIn = app.isPackaged || !process.env.ZORQEL_TEST_STRATA ? null : JSON.parse(readFileSync(process.env.ZORQEL_TEST_STRATA, 'utf8'))
-  const strata = new Strata(path.join(large, 's'), fetch, { folder: path.join(large, 'models'), untested: app.commandLine.hasSwitch('untested-models'), busy: () => brain.isRunning(), ...(standIn && { ...standIn, ...(standIn.hardware && { hardware: async () => standIn.hardware }), ...(standIn.python && { python: () => standIn.python }) }) })
+  const strata = new Strata(path.join(large, 's'), fetch, { folder: path.join(large, 'models'), busy: () => brain.isRunning(), ...(standIn && { ...standIn, ...(standIn.hardware && { hardware: async () => standIn.hardware }), ...(standIn.python && { python: () => standIn.python }) }) })
   connectStrata(strata, connections, gateway)
   strata.onChange = (state) => emit({ type: 'strata', state })
   const login = { path: process.execPath, args: ['--hidden'] }

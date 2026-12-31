@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { connectStrata } from '../src/main/strata/connect'
 import { less, LEVELS, profile, type Parts } from '../src/main/strata/load'
 import { speedSteps } from '../src/main/strata/speed'
-import { MODELS } from '../src/main/strata/catalog'
+import { FIRST } from '../src/main/strata/catalog'
 import { Strata, type StrataOptions } from '../src/main/strata/strata'
 import { checkLoad, chosenLoad, LOAD_FIELDS, RECOMMENDED, sameLoad, type LoadSettings } from '../src/shared/load'
 import { BUILT_IN, type StrataState } from '../src/shared/types'
@@ -281,8 +281,8 @@ describe('the speed test', () => {
 })
 
 it('names the part for pictures of the real model with a fixed revision and a checksum', () => {
-  expect(MODELS[0]!.pictures!.url).toMatch(/^https:\/\/huggingface\.co\/unsloth\/[^/]+\/resolve\/[0-9a-f]{40}\//)
-  expect(MODELS[0]!.pictures!.sha256).toMatch(/^[0-9a-f]{64}$/)
+  expect(FIRST.pictures!.url).toMatch(/^https:\/\/huggingface\.co\/unsloth\/[^/]+\/resolve\/[0-9a-f]{40}\//)
+  expect(FIRST.pictures!.sha256).toMatch(/^[0-9a-f]{64}$/)
 })
 
 it('does not say "ready" with new settings before the model is loaded with them', async () => {

@@ -14,42 +14,50 @@ const panel = () => app.page.getByRole('tabpanel'), menus = () => panel().getByR
 const model = () => menus().getByRole('combobox', { name: 'Model' }), version = () => menus().getByRole('combobox', { name: 'Version' })
 const button = (name: string) => panel().getByRole('button', { name, exact: true })
 const openPage = async () => { await app.page.getByRole('button', { name: 'Settings', exact: true }).click(); await app.page.getByRole('tab', { name: 'Models' }).click() }
-const options = async (at: ReturnType<typeof model>) => { await expect(at).toBeVisible(); return at.locator('option').allTextContents() }
+const open = async (at: ReturnType<typeof model>) => { await at.click(); return app.page.locator('.picker [role=option]') }
+const choose = async (at: ReturnType<typeof model>, label: string) => { await open(at); await app.page.locator('.picker [role=option]').filter({ has: app.page.getByText(label, { exact: true }) }).click() }
+/** Name, tags and icon of each entry. */
+const entries = async (at: ReturnType<typeof model>) => { const list = await open(at); const all = await list.evaluateAll((li) => li.map((x) => [x.querySelector('.name > span')!.textContent, [...x.querySelectorAll('.tag')].map((t) => t.textContent).join(', '), x.querySelector('svg.level')?.getAttribute('aria-label') ?? ''])); await app.page.keyboard.press('Escape'); return all }
 
 test.beforeAll(async () => {
   kit = await strataKit(['1.0.0'])
   const standIn = path.join(kit.dir, 'stand-in.json')
-  writeFileSync(standIn, JSON.stringify({ releases: kit.releases, models: kit.several, untested: true, folder: kit.options.folder, hardware: CARD, python: process.execPath, pause: 10, startMs: 20_000, minuteMs: 60_000 }))
+  writeFileSync(standIn, JSON.stringify({ releases: kit.releases, models: kit.several, folder: kit.options.folder, hardware: CARD, python: process.execPath, pause: 10, startMs: 20_000, minuteMs: 60_000 }))
   process.env.ZORQEL_TEST_STRATA = standIn
   app = await launch(dir)
 })
 test.afterAll(async () => { await app?.close(); delete process.env.ZORQEL_TEST_STRATA; await kit?.close(); rmSync(kit.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) })
 
-test('two menus show each model and version, how it runs on this PC, and which one is recommended', async () => {
+test('two menus show every model and version, with an icon for this PC, and those that fit come first', async () => {
   await openPage()
-  expect(await options(model())).toEqual(['Fake', 'Second', 'Third'])
-  expect(await options(version())).toEqual(['F, recommended for this PC: Runs well, 195 KB', 'BIG: Runs well, 293 KB'])
-  await expect(menus()).toContainText('F: the only one.')
-  await expect(panel().getByText('This PC has AMD Radeon RX 7800 XT with 16 GB')).toHaveCount(1)
-  await expect(menus()).toContainText('ran on such a graphics card')
+  await expect(model()).toContainText('Fake')
+  expect(await entries(model())).toEqual([['Fake', '', ''], ['Second', '', ''], ['Third', '', '']])
+  expect(await entries(version())).toEqual([['F', 'Recommended', 'Fits on the graphics card'], ['BIG', '', 'Shares graphics memory and RAM'], ['HUGE', '', 'Does not fit on this PC']])
+  await open(version())
   await shot('models-choose')
-  await model().selectOption({ label: 'Third' })
-  await expect(version()).toHaveValue('inkling/SQ')
+  // With the keyboard: down to the last one, which cannot be installed.
+  await app.page.keyboard.press('End')
+  await app.page.keyboard.press('Enter')
+  await expect(version()).toContainText('HUGE')
+  await expect(panel()).toContainText('That does not fit.')
+  await expect(button('Install')).toHaveCount(0)
+  await choose(model(), 'Third')
+  await expect(version()).toContainText('SQ')
   await expect(panel()).toContainText('The part for drafting')
-  await expect(panel().getByText('Not tested', { exact: true })).toBeVisible()
-  await model().selectOption({ label: 'Fake' })
+  await choose(model(), 'Fake')
+  await expect(version()).toContainText('F')
   await button('Install').click()
   await expect(panel()).toContainText('Ready', { timeout: 30_000 })
 })
 
 test('installs another one and uses it, and the first can be chosen again', async () => {
-  await version().selectOption({ label: 'BIG: Runs well, 293 KB' })
+  await choose(version(), 'BIG')
   await button('Install').click()
   await expect(panel().getByRole('heading', { name: 'Fake, BIG' })).toBeVisible({ timeout: 30_000 })
   await expect(panel().getByRole('region', { name: 'The model on this PC' })).toContainText('Ready', { timeout: 30_000 })
-  await expect(version().locator('option')).toHaveText(['F, recommended for this PC: Runs well, 195 KB, installed', 'BIG: Runs well, 293 KB, installed'])
+  expect((await entries(version())).map((e) => e.slice(0, 2))).toEqual([['F', 'Recommended, Installed'], ['BIG', 'Installed'], ['HUGE', '']])
   await shot('models-two')
-  await version().selectOption('fake/F')
+  await choose(version(), 'F')
   await expect(panel().getByRole('region', { name: 'An installed model' })).toContainText('Fake, BIG is in use now')
   await shot('models-other')
   await button('Use this model').click()
@@ -65,7 +73,7 @@ test('installs another one and uses it, and the first can be chosen again', asyn
 
 test('an installation that was begun can be cancelled, and the model in use goes on', async () => {
   await openPage()
-  await model().selectOption({ label: 'Second' })
+  await choose(model(), 'Second')
   kit.net.slow = '/model/'
   await button('Install').click()
   await expect(panel()).toContainText('Downloading the model', { timeout: 15_000 })
@@ -83,13 +91,38 @@ test('an installation that was begun can be cancelled, and the model in use goes
 
 test('deletes one, and the other stays', async () => {
   await openPage()
-  await version().selectOption('fake/BIG')
+  await choose(version(), 'BIG')
   await button('Delete').click()
   const dialog = app.page.getByRole('dialog')
   await expect(dialog).toContainText('Your other models stay.')
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(button('Install')).toBeVisible({ timeout: 15_000 })
-  await version().selectOption('fake/F')
+  await choose(version(), 'F')
   await expect(panel().getByRole('region', { name: 'The model on this PC' })).toContainText('Ready')
+  expect(app.errors).toEqual([])
+})
+
+test('shows the real list on another PC with its own icons', async () => {
+  await app.close()
+  for (const [i, hardware] of [CARD, { ...CARD, cards: [{ ...CARD.cards[0]!, name: 'NVIDIA GeForce RTX 4060', vendor: 'nvidia' as const, driver: '32.0.15.8088', memory: 8 * 1024 ** 3 }], memory: 16 * 1024 ** 3 }].entries()) {
+    const at = path.join(kit.dir, `real${i}.json`), fresh = mkdtempSync(path.join(tmpdir(), 'zm-'))
+    writeFileSync(at, JSON.stringify({ hardware }))
+    process.env.ZORQEL_TEST_STRATA = at
+    app = await launch(fresh)
+    await openPage()
+    // Where the first model does not fit, it begins with one that does.
+    if (i === 0) await expect(model()).toContainText('Qwen4 35B A3B'); else { await expect(model()).toContainText('Inkling 2 Mini'); await expect(version().getByRole('img')).toHaveAttribute('aria-label', 'Shares graphics memory and RAM'); await choose(model(), 'Qwen4 35B A3B') }
+    expect((await entries(model())).length).toBe(9)
+    const list = await entries(version()), order = ['Fits on the graphics card', 'Shares graphics memory and RAM', 'Does not fit on this PC'], icons = list.map((e) => order.indexOf(e[2]!))
+    expect(icons, 'green, then yellow, then red').toEqual([...icons].sort())
+    expect(list.length).toBe(20)
+    expect(icons.includes(0), 'a 3 GB smaller card has none that fits').toBe(i === 0)
+    await open(version())
+    await shot(`models-real-${i}`)
+    await app.page.keyboard.press('Escape')
+    await open(model())
+    await shot(`models-real-list-${i}`)
+    if (i === 0) await app.close()
+  }
   expect(app.errors).toEqual([])
 })

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { servedContext } from '../src/main/served'
 import { connectStrata, tightRoom } from '../src/main/strata/connect'
 import { download } from '../src/main/strata/download'
-import { MODELS } from '../src/main/strata/catalog'
+import { FIRST } from '../src/main/strata/catalog'
 import { judge, nvidiaDriver, cardWorks, older, readAvx2, readCards, readHardware } from '../src/main/strata/hardware'
 import { readFeed } from '../src/main/strata/release'
 import { profile, Strata, type StrataOptions } from '../src/main/strata/strata'
@@ -416,7 +416,7 @@ describe('versions', () => {
   })
 })
 
-const QWEN = MODELS[0]!
+const QWEN = FIRST
 describe('the PC', () => {
   const card = (name: string, gb: number, driver = '32.0.15.8088') => ({ name, vendor: /RTX|GTX/.test(name) ? 'nvidia' as const : /Arc/.test(name) ? 'other' as const : 'amd' as const, memory: gb * 1024 ** 3, driver })
   const say = (cards: ReturnType<typeof card>[], memory = 32) => judge({ cards, processor: CARD.processor, memory: memory * 1024 ** 3, free: 1e12 }, QWEN)
@@ -433,10 +433,11 @@ describe('the PC', () => {
   })
 
   it('judges honestly, and calls only the tested card tested', () => {
-    expect(judge(CARD, QWEN)).toMatchObject({ level: 'well', tested: true, use: { backend: 'hip', variant: '' } })
-    expect(say([card('AMD Radeon RX 9070 XT', 16)])).toMatchObject({ level: 'well', tested: false })
+    expect(judge(CARD, QWEN), 'it shares graphics memory and memory').toMatchObject({ level: 'slow', tested: true, use: { backend: 'hip', variant: '' } })
+    expect(say([card('AMD Radeon RX 9070 XT', 16)])).toMatchObject({ level: 'slow', tested: false })
+    expect(say([card('AMD Radeon RX 7900 XTX', 24)])).toMatchObject({ level: 'well', tested: false })
     expect(say([card('AMD Radeon RX 6600', 8)])).toMatchObject({ level: 'slow', tested: false })
-    expect(say([card('AMD Radeon RX 7900 XTX', 24)], 8)).toMatchObject({ level: 'too_big' })
+    expect(say([card('AMD Radeon RX 6600', 8)], 8)).toMatchObject({ level: 'too_big' })
     expect(say([card('AMD Radeon RX 580', 8)])).toMatchObject({ level: 'unsupported', use: null })
     expect(say([card('Intel Arc B580', 12)])).toMatchObject({ level: 'unsupported' })
     expect(say([card('NVIDIA GeForce RTX 4080', 16)])).toMatchObject({ use: { variant: 'cuda13' } })
@@ -450,7 +451,7 @@ describe('the PC', () => {
     const having = (avx2: boolean | null) => judge({ ...CARD, processor: { name: 'Xeon E5-2670 v2', avx2 } }, QWEN)
     expect(having(true).note).toBeNull()
     expect(having(false)).toMatchObject({ level: 'unsupported', use: null, reason: expect.stringMatching(/Xeon E5-2670 v2.*AVX2/) })
-    expect(having(null), 'not knowing it does not stop anybody').toMatchObject({ level: 'well', note: expect.stringContaining('AVX2') })
+    expect(having(null), 'not knowing it does not stop anybody').toMatchObject({ level: 'slow', note: expect.stringContaining('AVX2') })
   })
 
   it('checks the driver of an AMD card', () => {
@@ -458,7 +459,7 @@ describe('the PC', () => {
     const having = (driver: string) => say([card('AMD Radeon RX 7800 XT', 16, driver)])
     expect(having('32.0.32031.5009').note).toBeNull()
     expect(having('33.0.1.1').note).toBeNull()
-    expect(having('31.0.21013.1000'), 'only a warning, because nobody names an oldest driver').toMatchObject({ level: 'well', note: expect.stringContaining('31.0.21013.1000 is older') })
+    expect(having('31.0.21013.1000'), 'only a warning, because nobody names an oldest driver').toMatchObject({ level: 'slow', note: expect.stringContaining('31.0.21013.1000 is older') })
     expect(having('').note).toContain('does not say which AMD driver')
     expect(say([card('Microsoft Basic Display Adapter', 0)])).toMatchObject({ level: 'unsupported', reason: expect.stringContaining('basic driver') })
   })

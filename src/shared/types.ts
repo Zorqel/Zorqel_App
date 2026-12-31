@@ -207,11 +207,14 @@ export interface Monitor {
   card: { name: string | null; used: number | null; total: number | null; load: number | null; temperature: number | null } | null
   memory: { used: number | null; total: number | null } | null
 }
+/** well: all of it is on the graphics card. slow: it shares graphics memory and memory. */
 export type Level = 'well' | 'slow' | 'too_big' | 'unsupported'
 export interface StrataPart { name: string; by: string; licence: string; page: string; /** Bytes that are still to be downloaded. null: not known for this PC. */ size: number | null }
 /** One version of a model, in the two menus. */
 export interface StrataChoice {
-  id: string; family: string; name: string; build: string; about: string; /** The model's files. */ bytes: number
+  id: string; /** The model it stands under. */ group: string; model: string; /** Of this version. */ label: string; name: string; build: string; about: string
+  /** What must fit into graphics memory and memory, and all that is downloaded. */
+  bytes: number; download: number
   /** An estimate for this PC. tested: somebody ran exactly this with Zorqel on such a card. */
   level: Level; tested: boolean; reason: string; recommended: boolean
   installed: boolean; /** Its installation is not done. */ begun: boolean
