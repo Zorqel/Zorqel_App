@@ -120,7 +120,8 @@ except Exception: pass
   await new Promise((r) => setTimeout(r, 200))
   expect([free, hits]).toEqual([all(free, 'WORKED'), 4])
   hits = 0
-  const none = await inside(p.folder, 'python net.py'), some = await inside(p.folder, 'python net.py; python -c "import socket; socket.create_connection((\'1.1.1.1\', 443), 4); print(\'DIRECT\')"; curl.exe -s -m 5 --noproxy * http://1.1.1.1', { sites: ['example.com'] })
+  // The word is put together, because newer Python versions show the program itself in an error message.
+  const none = await inside(p.folder, 'python net.py'), some = await inside(p.folder, 'python net.py; python -c "import socket; socket.create_connection((\'1.1.1.1\', 443), 4); print(\'DIR\' + \'ECT\')"; curl.exe -s -m 5 --noproxy * http://1.1.1.1', { sites: ['example.com'] })
   await new Promise((r) => setTimeout(r, 200))
   expect([answers(none.output), answers(some.output), some.output.includes('DIRECT'), hits]).toEqual([all(free, 'blocked'), all(free, 'blocked'), false, 0])
 }, 90_000)
