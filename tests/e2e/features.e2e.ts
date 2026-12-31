@@ -155,7 +155,10 @@ test('organises chats', async () => {
   await expect(page.locator('.chat .top')).toContainText('New chatGarden')
   await say('In the project'); await expect(replies().last()).toContainText('Reply to: In the project'); await finished()
   expect(fake.seen.findLast((s) => s.body)!.body.messages[0].content).toBe('Be brief.')
-  await page.keyboard.press('Control+k'); await page.keyboard.type('hello zorq')
+  await page.keyboard.press('Control+k')
+  // The app moves the cursor a moment later. Without this, fast typing can land in the message.
+  await expect(page.getByRole('searchbox', { name: 'Search chats' })).toBeFocused()
+  await page.keyboard.type('hello zorq')
   await expect(page.getByRole('heading', { name: 'Results' })).toBeVisible()
   await expect(page.locator('.lists .chat-item')).toHaveCount(1)
   await page.keyboard.press('Escape')
