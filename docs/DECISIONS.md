@@ -658,3 +658,29 @@ Built without a page, so nothing of it is visible yet. The page and the download
 - **Mistake found:** the warning before a test in Brain never saw the graphics memory, because the real engine reports it in another place than expected. The fake engine in the tests had the same mistake. Both now follow what the real one answered.
 
 **On the real card,** without administrator rights: 14.3 of 16.0 GB of graphics memory, 99% use and 55 °C while writing, and a second Zorqel saw the same. Five answers of 600 tokens each: 92.8 tokens/s without looking and 93.2 with it (92.2 to 93.2, and 92.8 to 93.6), so no difference could be measured. A sleeping PC and a second device were not tried.
+
+## D46. Strata, step 6: load settings, pictures, drafting and the speed test (2026-12-31)
+
+The owner asked for this step after step 5. The final tests are step 7 now. The page is called "Models".
+
+- **One list** in `src/shared/load.ts` has every setting that can be changed. The fields, the search, the JSON view and the check all use it, so the JSON view can do nothing that the fields cannot. An empty value is "Recommended".
+- **Never offered,** because it would break Zorqel's rules: the engine's address, key and allowed websites, its MCP tools, its monitor that keeps prompts, its own browser window, and writing conversations to the disk. **Not needed:** several models at once (there is one), loading with the first request (it does that already), other names for the model (sharing accepts any), and a settings file to open (the JSON view does the same).
+- **Drafting costs no download.** The draft layer is inside the model file, and Strata's own tool copies it out in some seconds (0.6 GB). Strata's setup would download 1.7 GB, because it wants a newer one from December 7. That one was not tried.
+- **Drafting is on by default,** with 3 tokens ahead. When its part cannot be made, the model runs without it and the page says so.
+- **Pictures are off by default,** because their part is another 0.84 GB. It is used when it lies next to the model files or one folder above, and downloaded otherwise, from the same fixed revision with a checksum. A file of the user is only read.
+- **Memory.** Settings that the user just chose are not changed: if they do not fit, the start fails, and one button brings back the last ones that worked. On a later start Zorqel still lowers them by itself, but now it says what is less. "Save and reload" tries the full ones again.
+- **Speed test:** five short questions through the gateway, with the engine's own numbers. Code and text are apart, because drafting helps them differently. The last eight results stay with their settings.
+- **Mistakes found while testing:** stopping during a speed test left the engine running, and a message during "Save and reload" got a wrong error.
+
+**On the real card,** without administrator rights, in tokens per second. Each line is one speed test, in this order:
+
+| Drafting | Writes code | Writes text | Reads |
+|---|---|---|---|
+| Off | 88 | 90 | 2,259 |
+| 3 ahead | 130 | 115 | 2,389 |
+| 2 ahead | 116 | 110 | 2,381 |
+| 4 ahead | 123 | 119 | 2,380 |
+| Off | 91 | 89 | 2,339 |
+| 3 ahead | 122 | 121 | 2,373 |
+
+These are short answers. Drafting in very long conversations was not measured. Pictures, a smaller and a larger context, the memory formats fp16 and q4_0, more free graphics memory, two answers at once, a thinking limit and own sampling values each reached the engine and worked. A real lack of memory was not provoked.

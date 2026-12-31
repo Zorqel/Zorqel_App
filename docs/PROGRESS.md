@@ -11,7 +11,7 @@
 | Sandbox: in Brain with the visual test (D30 to D34), setup (D35), final tests (D37), own desktop (D38) | Done |
 | Public release 0.1.0-beta | Done |
 | 0.1.1-beta: first reports, packages, error log, updates (D39) | Done |
-| 0.2.0-beta: built-in local models with Strata (D40, SPEC 4.1, 4.2 and 8) | Steps 1 to 5 of 6 are done and approved (D41 to D45). Step 6 is not started |
+| 0.2.0-beta: built-in local models with Strata (D40, SPEC 4.1, 4.2 and 8) | Steps 1 to 5 are done and approved (D41 to D45). Step 6, load settings, is built and waits for approval (D46). Step 7, the final tests, is not started |
 
 Commands are in [CONTRIBUTING.md](../CONTRIBUTING.md). The reasons behind everything are in [DECISIONS.md](DECISIONS.md).
 
@@ -30,7 +30,7 @@ Commands are in [CONTRIBUTING.md](../CONTRIBUTING.md). The reasons behind everyt
 - Reading the context limit from a real LM Studio, Ollama or vLLM. The answers were taken from their documentation.
 - The GitHub tool, which needs a token.
 - A PC without Git for Windows, very large projects, and screen readers.
-- Strata with its draft layer, with pictures, and on other graphics cards.
+- Strata on other graphics cards. Its newer draft layer, and drafting in very long conversations.
 - The built-in model: the whole download of 32 GB, a real second version to go back from, lower settings after a real lack of memory, a really full disk, another drive, and the installed app with its uninstaller. The tests use a fake engine for most of these.
 - Sharing and its monitor: a second device, the question of the Windows firewall, Tailscale, a PC that goes to sleep, and "Start with Windows", which only the installed app has. The tests stay on one PC.
 

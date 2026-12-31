@@ -46,6 +46,8 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 | `download.ts` | Large downloads that go on later, with a checksum |
 | `hardware.ts` | What this PC has, and how the model will run |
 | `strata.ts` | Gets the model and the engine, starts, stops, unloads and goes back. The only code that runs Strata |
+| `load.ts` | Turns the user's load settings into the engine's own, and only those on the list in `src/shared/load.ts` |
+| `speed.ts` | The questions of the speed test |
 | `monitor.ts` | Reads the engine's numbers about itself and the PC. What is missing stays missing |
 | `connect.ts` | Makes the built-in model one of Zorqel's models, and says when memory is short |
 
