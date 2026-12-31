@@ -73,11 +73,14 @@ Electron security is required: context isolation on, Node integration off in the
 
 - Zorqel is in control. It uses only the engine, the API server that belongs to it, and the engine's own programs for setting up and for preparing the draft layer. It never uses the engine's app, chat, agent, web tools or updates.
 - Optional. Without it, Zorqel works as before, and all other connections keep working.
-- The first version offers Qwen4 35B A3B only. The design allows more of the engine's models later.
+- **Models:** Qwen4 35B A3B, Qwen3.6 35B A3B, Ornith 1.5 35B, Inkling 2 Mini and Muse Glimmer 1.5 30B, each with some versions of different size. A menu chooses the model, a second one the version. Larger ones can follow when somebody can test them.
+- **Only what was tested:** a model or version is offered after it answered, called a tool and finished a small Brain task with Zorqel on a real PC. Its files have a fixed revision and checksums. Its licence is shown before the download.
+- **Recommendation:** next to each version, show its size and "Runs well", "Will be slow" or "Too big" for this PC, with the reason. One version is marked "Recommended for this PC". This is worked out from the graphics card and the memory, and called an estimate. Never show a speed that was not measured on this PC.
+- One model is loaded at a time. Others can stay installed, and changing takes one click. Each can be deleted alone. Load settings are kept for each model.
 - **Check first:** graphics card, driver, processor, memory and disk space. Show "Runs well", "Will be slow" or "Too big" with the reason. Mark hardware that nobody has tested with Zorqel as "Not tested".
 - **One Install button.** Before it starts, show the size of the engine and the model, the folder and the licences. After that, ask nothing more, except where Windows itself asks.
 - Offer only engine versions that were tested with Zorqel, with a way back to the version before. Read packages from the engine's signed list, and check signatures and checksums. The engine never updates itself or looks for updates.
-- Model files come only from Hugging Face, with fixed checksums. Downloads can be paused, resumed and checked. The user chooses the drive, can reuse files they already have, and can delete the model.
+- Model files come only from Hugging Face, with fixed checksums. Downloads can be paused, resumed and checked. The user chooses the drive, can reuse files they already have, also those of another program, which are only read, and can delete the model.
 - After installing, test one answer and one tool call. When memory runs out, lower the settings and try again. Save what worked.
 - **Load settings:** context, drafting, pictures, conversation memory, free graphics memory and answers at the same time, with "Recommended" as the default. More under Expert settings. Never offer settings that open the engine to the network, add its tools or keep conversations. If chosen settings do not fit, say so and offer the last ones that worked.
 - **Speed test:** show only what was measured on this PC, with the settings used.
