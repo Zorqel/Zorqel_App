@@ -2,7 +2,7 @@
 
 ## 0.2.0-beta
 
-- **A model that Zorqel runs itself.** Settings has a new page, **Models**. It checks your PC, then installs Qwen4 35B A3B and the engine Strata with one button. It can see pictures, and after the download it works without internet. Tested on a Radeon RX 7800 XT with 32 GB of memory. NVIDIA cards are not tested, and Intel cards are not supported yet.
+- **A model that Zorqel runs itself.** Settings has a new page, **Models**. It checks your PC, and shows nine models with 86 versions. An icon says whether a version fits on your graphics card, shares graphics memory and RAM, or does not fit. One button installs it, with the engine Strata. After the download it works without internet. So far, Qwen4 35B A3B UD-IQ4_XS ran on a Radeon RX 7800 XT. The other versions and NVIDIA cards are not tested, and Intel cards are not supported yet.
 - **Load settings** for it: context, drafting, pictures, expert settings, and a speed test on your own PC.
 - **Share it with your devices.** Another Zorqel, or any program for OpenAI-compatible servers, can use it with a key. Off until you turn it on. While it is on, Zorqel stays next to the clock when you close the window.
 - **Monitor:** speed, context, graphics memory and temperature, also from the other device.

@@ -4562,7 +4562,7 @@ MIT License
 They are only downloaded when a user installs the built-in model, and they come with their own licence texts.
 
 - Strata 0.2.47, by the Strata project: MIT. Its package for AMD cards contains parts of AMD ROCm under MIT and similar licences, the one for NVIDIA cards contains parts under licences of NVIDIA. Source: https://github.com/Niko1221/Strata. Zorqel is not made or endorsed by the Strata project.
-- Qwen4 35B A3B, by Qwen, in the version of Unsloth: Apache-2.0. Source: https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF
+- The models have the licences of their makers. Zorqel shows the maker, the licence and the page of each one before it is installed. Some have rules for use: Hy4 Flash, NemoChonk, Muse Glimmer, Swift 1.5, and Flash Next in the versions of Unsloth and agentionai.
 
 ## OpenCode 2.6.7 (engine/opencode.exe)
 

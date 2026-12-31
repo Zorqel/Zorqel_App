@@ -328,11 +328,11 @@ For hard tasks, turn on **Step mode** with the same button and choose a planner,
 
 This is optional. If you have a server of your own, nothing changes for you.
 
-Open **Settings > Models**. Zorqel looks at your graphics card, its driver, the processor, the memory and the disk, and says **Runs well**, **Will be slow** or **Too big**. "Not tested" means that nobody has run it with Zorqel on such a card.
+Open **Settings > Models**. Zorqel looks at your graphics card, its driver, the processor, the memory and the disk, and shows for each version whether it fits.
 
-1. If there are two menus at the top, choose a model and a version. Larger versions are more exact and need more memory. One version is marked **recommended for this PC**. This is an estimate from your graphics card and memory.
+1. Choose a model and a version in the two menus. Each version has an icon for your PC: a **green check** when it fits on the graphics card, a **yellow mark** when it shares graphics memory and RAM and is slower, a **red cross** when it does not fit. Larger versions are more exact. The icons are an estimate from your graphics card and memory.
 2. Choose where the model goes. The engine always stays on the Windows drive. If you already have exactly the same model files, choose **Use files that I already have**.
-3. Press **Install**. You see the sizes, folders and licences before. The engine is about 1 GB, the model 32 GB, and its part for pictures 0.9 GB.
+3. Press **Install**. You see the sizes, folders and licences before. The engine is up to 1 GB, a model mostly 10 to 60 GB.
 4. You can pause the download and go on later, also after a restart.
 
 The engine comes first. With an AMD card, it says whether it can use the card before the model is downloaded. At the end, Zorqel tests one answer and one tool call. Then the model is in the lists of Chat and Brain.

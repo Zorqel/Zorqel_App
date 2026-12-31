@@ -769,3 +769,15 @@ Built on the laptop with a fake engine. **None of the new models has run for rea
 - **Settings** differ from engine to engine, so each model shows only its own. For Qwen3.6 and Ornith, Zorqel keeps the conversation in fp16 and not in fp32, which is half of the graphics memory.
 - **An installation from before** is taken over as it is. Nothing is downloaded or prepared again.
 - **Left out:** Qwen3.8 Flash Next, NemoChonk, Hy4 Flash, Ling and DeepSeek. They are too large for the PCs we can test on. Versions of other people without the makers' limits are left out too.
+
+## D53. All models are listed, with an icon for the PC (2026-12-31)
+
+The owner wants the same models and versions as in Strata, without a test first. This replaces "only what ran is offered", the switch `--untested-models`, the names of the levels and the recommendation of D52.
+
+- **The list:** nine models with 86 versions, in `src/main/strata/versions.ts`. It was made from the lists of Strata 0.2.47 and the pages of Hugging Face, with fixed revisions. The checksums agree wherever Strata has them (it has none for DeepSeek). It is part of the app, so it is there at once and nothing is asked on the internet.
+- **The icon** is worked out on each PC from its graphics card and memory, like in other apps of this kind: from sizes. Green: the version and 3 GB more fit on the graphics card (4 GB for Muse Glimmer). Yellow: it shares graphics memory and memory, and 8 GB are left (14 GB for Flash Next). Red: it does not fit, and cannot be installed. Tables that the engine reads from the disk do not count.
+- **The order:** green, yellow, red, and in each part the more exact ones first. Only for versions. The models keep the order of Strata.
+- **Recommended:** a version that ran on such a card, then the largest green one, then the largest yellow one with 4 GB to spare.
+- **The large models** (Flash Next, Hy4, Ling, NemoChonk, DeepSeek) are prepared as Strata's set-up decides, with pictures. Zorqel only changes the context and the settings for answers. Flash Next runs without drafting, because that part would have to be fetched from the makers and converted. Ling is stored in two pieces, which Zorqel puts together.
+- **Only Qwen4 UD-IQ4_XS ran with the real engine.** For all others, the page says so before the installation. If one does not start, the model before goes on.
+- **Left out:** versions without the makers' limits ("uncensored", "abliterated"), the NVFP4 packs of Flash Next, which Strata's set-up does not take from a folder, and Strata's own Compact, Balanced and Ultra for Qwen4.

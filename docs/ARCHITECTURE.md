@@ -42,7 +42,7 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 
 | `src/main/strata/` | Job |
 |---|---|
-| `catalog.ts` | The models and versions that Zorqel knows, with checksums and the cards they ran on |
+| `catalog.ts`, `versions.ts` | The models and versions that Zorqel knows, with addresses and checksums |
 | `release.ts` | The tested version of Strata, its signed list of packages |
 | `download.ts` | Large downloads that go on later, with a checksum |
 | `hardware.ts` | What this PC has, and how the model will run |

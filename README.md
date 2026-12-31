@@ -17,7 +17,7 @@ Zorqel is free and open source (MIT). There is no account, no subscription and n
 | | |
 |---|---|
 | **Any model** | llama.cpp, LM Studio, Ollama and other OpenAI-compatible servers. Anthropic, OpenAI, Google Gemini, DeepSeek, Mistral and OpenRouter with your own key. |
-| **Built-in local model** | Zorqel can install and run Qwen4 35B A3B itself, with the engine [Strata](https://github.com/Niko1221/Strata). It can see pictures, and after the download it works without internet. You can share it with your own devices, protected by a key. |
+| **Built-in local model** | Zorqel can install and run a model itself, with the engine [Strata](https://github.com/Niko1221/Strata). Nine models with 86 versions, each with an icon that says whether it fits on your PC. After the download it works without internet. You can share it with your own devices, protected by a key. |
 | **You decide** | Before new work, Zorqel asks what the task leaves open, such as the programming language. A refusal with a reason holds for the whole task. |
 | **Tests in a sandbox** | Everything the model starts runs in a sandbox of Windows. Games, programs and websites are started unseen, used with keys and clicks, and checked point by point. |
 | **Rescue mode** | Zorqel notices when the model is stuck: the same error again and again, no progress, endless thinking. Only then it asks the rescue model, once, for a new approach. |
@@ -37,15 +37,15 @@ The replies in these pictures are scripted, so that they show no private data. T
 |---|---|
 | **Chat, and Brain that only writes files** | Windows 10 or 11, 64-bit Intel or AMD |
 | **Brain that also runs and tests its work** | **Windows 11, version 24H2 or newer, with current updates.** Home is enough. |
-| **Space** | About 1 GB. With the built-in model, about 38 GB more |
+| **Space** | About 1 GB. With a built-in model, 15 to 60 GB more, depending on the model |
 | **A model** | The built-in one, your own server, or an API key. For Brain, one that supports tools, with 16,000 tokens of context or more. |
 
-**For the built-in model** (optional), Zorqel checks your PC first and says whether the model runs well:
+**For a built-in model** (optional), Zorqel looks at your graphics card and memory. A green check means that a version fits on the card, a yellow mark that it shares graphics memory and RAM, a red cross that it does not fit. This is an estimate from sizes.
 
 | Graphics card | State |
 |---|---|
-| AMD Radeon RX 7800 XT, 16 GB, with 32 GB of memory | Tested |
-| Other AMD Radeon RX 6600 to 9000 cards | Not tested. With less than 16 GB, or less than 32 GB of memory, it will be slow or too big |
+| AMD Radeon RX 7800 XT, 16 GB, with 32 GB of memory | Tested with one model, Qwen4 35B A3B UD-IQ4_XS |
+| Other AMD Radeon RX 6600 to 9000 cards | Not tested |
 | NVIDIA RTX and GTX 10 or 16 | **Not tested** |
 | Intel | Not supported yet |
 
@@ -116,7 +116,7 @@ We read the official terms of the providers on 28 December 2026 with this in min
 - **Removing secrets is not perfect.** Zorqel skips `.env` files and keys, and removes secrets it recognises before a cloud call.
 - **Small models struggle** with hard coding tasks.
 - **Windows only.** Nothing syncs between PCs.
-- **The built-in model is new.** It ran on one graphics card, and there is only one model. Strata is a young project too, and nobody has checked it independently.
+- **The built-in model is new.** Of the 86 versions, one has run with Zorqel so far, on one graphics card. Strata is a young project too, and nobody has checked it independently.
 - **Tested by one person** on a laptop with Windows 11 Pro and a PC with Windows 11 Home and an RX 7800 XT, a local model, Google Gemini, OpenAI and DeepSeek. A new Windows without developer tools, Anthropic, Mistral and OpenRouter have not been tried yet.
 
 ## Privacy, security, help
