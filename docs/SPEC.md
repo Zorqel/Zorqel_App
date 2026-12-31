@@ -79,6 +79,8 @@ Electron security is required: context isolation on, Node integration off in the
 - Offer only engine versions that were tested with Zorqel, with a way back to the version before. Read packages from the engine's signed list, and check signatures and checksums. The engine never updates itself or looks for updates.
 - Model files come only from Hugging Face, with fixed checksums. Downloads can be paused, resumed and checked. The user chooses the drive, can reuse files they already have, and can delete the model.
 - After installing, test one answer and one tool call. When memory runs out, lower the settings and try again. Save what worked.
+- **Load settings:** context, drafting, pictures, conversation memory, free graphics memory and answers at the same time, with "Recommended" as the default. More under Expert settings. Never offer settings that open the engine to the network, add its tools or keep conversations. If chosen settings do not fit, say so and offer the last ones that worked.
+- **Speed test:** show only what was measured on this PC, with the settings used.
 - Connect the model to Chat and Brain with its real context size. Its calls go through the gateway like all others.
 - Start, Stop and Restart. Unload after an adjustable idle time and load again when needed. The engine ends when Zorqel closes or crashes. Never stop a server that Zorqel did not start, and never touch a Strata that the user installed.
 - Leave graphics memory free for Windows. When a program that Brain tests needs the graphics card and memory is short, say so and never let the PC freeze.
@@ -90,9 +92,9 @@ Electron security is required: context isolation on, Node integration off in the
 - Off by default. When on, the user's other devices can use the built-in model through an OpenAI-compatible API, including another Zorqel.
 - The engine itself stays on `127.0.0.1`. Other devices reach only a small server of Zorqel's own, which passes on the listed model requests and the read-only monitor, and refuses everything else. Never share tools, files, chats, settings, or starting and stopping.
 - It listens only on the network that the user chose: the home network, or Tailscale for other networks. Recommend Tailscale, because it encrypts the connection. Say that the home network does not. Never open router ports or make a public tunnel.
-- Always require a strong random key. It is stored encrypted, never logged, and can be replaced. Show the address and the key with Copy buttons.
+- Always require a strong key: a random one by default, or the user's own with at least 16 characters. It is stored encrypted, never logged, and can be replaced. Show the address and the key with Copy buttons.
 - Show clearly when sharing is on and which devices are connected. Explain the question of the Windows firewall before it appears. Zorqel does not change the firewall itself.
-- While sharing is on, closing the window keeps Zorqel in the system tray, and Zorqel says so. "Quit" there ends everything. "Start with Windows" and "Keep this PC awake while sharing" are off by default.
+- While sharing is on, closing the window keeps Zorqel in the system tray. Zorqel says so before sharing is turned on, and not at each closing. "Quit" there ends everything. "Start with Windows" and "Keep this PC awake while sharing" are off by default.
 - On the other device, the address and the key are enough. A sleeping PC, a loading model, a busy model and a lost connection each have a clear message.
 
 ## 5. Zorqel Chat
@@ -267,14 +269,15 @@ The user can reset today, this week (from Monday, in local time) or all time. A 
 
 **Finished and approved:** research and plan, app and chat, Brain with one model, trouble detection, notes and progress page, Rescue mode, the sandbox, public release (0.1.0-beta and 0.1.1-beta).
 
-**Next: built-in local models, version 0.2.0-beta.** Six steps. After each one: run all tests, show the real output, say what works and what does not, and **stop**.
+**Next: built-in local models, version 0.2.0-beta.** Seven steps. After each one: run all tests, show the real output, say what works and what does not, and **stop**.
 
 1. **Prove it works,** outside the main app, on a PC with the graphics card: chat, thinking, tool calls, cancelling, repeated long prompts and one full Brain task, compared with llama.cpp. List every download, page and connection of the engine. Then the same without internet. If tool calls are not reliable, do not go on.
 2. **Engine:** install, check, start, stop and go back.
-3. **The "Local models" page.**
+3. **The "Models" page.**
 4. **Sharing.**
 5. **Monitor.**
-6. **Final tests** with the installed app on two PCs in different networks: full disk, interrupted download, too little memory, old driver, engine crash, sleep and wake, wrong key and a changed address. Prove that nothing works without the key and that only the listed pages can be reached. Update README, privacy page, security policy, guide and licences. **Stop. Nothing is published without approval.**
+6. **Load settings,** expert settings, pictures, drafting and a speed test.
+7. **Final tests** with the installed app on two PCs in different networks: full disk, interrupted download, too little memory, old driver, engine crash, sleep and wake, wrong key and a changed address. Prove that nothing works without the key and that only the listed pages can be reached. Update README, privacy page, security policy, guide and licences. **Stop. Nothing is published without approval.**
 
 ## 9. Testing
 
