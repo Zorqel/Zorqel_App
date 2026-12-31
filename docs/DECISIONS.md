@@ -554,7 +554,7 @@ Strata 0.2.47 (engine 0.1.99) as a separate copy, on Windows 11 Home with a Rade
 | The same text again | 0.07 to 0.09 s | 0.14 to 0.15 s |
 | Same text, other question at the end | 5.4 s / 5.7 s | 0.7 s / 0.7 s |
 | Writing, 700 tokens | about 98 tokens/s | about 62 tokens/s |
-| Tool calls, repairs off | 48 of 48 | 14 of 16 |
+| Tool calls, repairs off | 64 of 64 | 14 of 16 |
 | Tool calls, repairs on | 15 of 16 | not available |
 | Brain task, result 7 of 7 each time | 86 s and 47 s | 229 s |
 
@@ -569,7 +569,7 @@ Strata 0.2.47 (engine 0.1.99) as a separate copy, on Windows 11 Home with a Rade
 - `strata serve --profile <own file> --offline`, not `strata launch`. Ready after 35 to 39 s. `launch` removes `STRATA_NO_ACQUIRE` by itself.
 - **Name the exact model.** With only the family, `launch` ignored it and chose another model of 74 GB.
 - **The plan does not show every download.** It said 0 GB and then fetched the draft layer (1.7 GB), also from ModelScope. It was stopped at 32 MB. `--mtp off` prevents it.
-- **`--conversation-spill-mib 0` does not exist in this engine.** Without a setting, a normal stop wrote 3.2 GB of conversations to the disk. `conversation_spill_persist: false` in the profile prevents it: nothing was written after unloading or a hard kill. A normal stop with this setting was not tried.
+- **`--conversation-spill-mib 0` does not exist in this engine.** Without a setting, a normal stop wrote 3.2 GB of conversations to the disk. `conversation_spill_persist: false` in the profile prevents it: nothing was written after unloading, a normal stop or a hard kill.
 - **`STRATA_EXIT_WITH_PARENT=1`.** When the program that started it was killed, all of Strata was gone within 2 s, and the graphics memory was free. The same after killing the server.
 - Folders of its own, through the user folders in its environment. It otherwise writes marks into every Strata it finds. 45,501 files of the user's own Strata, llama.cpp and model were the same before and after.
 - `/unload` frees the graphics memory in 1.6 s, `/load` takes 29 s.
@@ -578,12 +578,12 @@ Strata 0.2.47 (engine 0.1.99) as a separate copy, on Windows 11 Home with a Rade
 
 - It listens on 127.0.0.1 only. Without the key, only `/` (a page) and `/health` answer. With it, also `/config`, `/settings`, `/mcp`, `/slots`, `/metrics`, `/v1/telemetry`, `/status` and `/v1/messages`. So Zorqel's own server for other devices stays necessary.
 - No text of conversations was found in its logs.
-- With `--offline`, no connection to the internet was seen, and none reached a local proxy that wrote down every request. **The test with the internet blocked by the firewall is still open.** It needs administrator rights.
+- With `--offline`, no connection to the internet was seen, and none reached a local proxy that wrote down every request. Then the firewall blocked all programs of the test copy and wrote down every blocked connection. Starting, chat, thinking, tool calls (16 of 16), a long prompt and a Brain task worked as before. Strata made **no attempt** to reach the internet: the only blocked one was the check that the block works. The Brain task passed all 7 checks, but ended waiting for permission to delete a sample file, which the test script does not give.
 - `/v1/telemetry` works for AMD on Windows: load, temperature, power, memory.
 
 **Downloads for this:** Strata's control program 64 MB and engine 862 MB (GitHub, 1.6 GB unpacked, with AMD's ROCm parts under MIT and similar licences).
 
-**Rights.** Most of this ran with administrator rights, which was noticed late. Starting, chat, thinking, tool calls, one long prompt and killing the starter were repeated without them, with the same results. The Brain tasks were not.
+**Rights.** Most of this ran with administrator rights, which was noticed late. Starting, chat, thinking, tool calls, one long prompt and killing the starter were repeated without them, with the same results. So was a Brain task, in the test without internet.
 
 **Zorqel's own tests on this PC.** All 38 window tests pass. Of the 383 others, three failed, none because of Strata:
 
