@@ -684,3 +684,30 @@ The owner asked for this step after step 5. The final tests are step 7 now. The 
 | 3 ahead | 122 | 121 | 2,373 |
 
 These are short answers. Drafting in very long conversations was not measured. Pictures, a smaller and a larger context, the memory formats fp16 and q4_0, more free graphics memory, two answers at once, a thinking limit and own sampling values each reached the engine and worked. A real lack of memory was not provoked.
+
+## D47. Where the code and the specification differ (2026-12-31)
+
+Compared after step 6: sections 4.1, 4.2 and 8 of the specification with the code. `SPEC.md` is unchanged. Nothing here was changed in the code either.
+
+**The owner asked for these, but the words in `SPEC.md` still wait for a yes**
+
+| Specification | Code |
+|---|---|
+| 4.2: always a strong random key | A random key is the normal choice. The user can also enter an own one with at least 16 characters (D44) |
+| 4.2: closing the window keeps Zorqel in the tray, "and Zorqel says so" | It says so once, before sharing is turned on. The message at each closing was removed (D44) |
+| 4.1: nothing about load settings, pictures, drafting or a speed test | They are built (D46) |
+| 8: six steps, and a page called "Local models" | Seven steps, and the page is called "Models". The final tests are step 7 (D46) |
+
+**Decided while building, and never put to the owner as a difference from the specification**
+
+| Specification | Code |
+|---|---|
+| 4.1: check the driver and the processor first | Only the driver of NVIDIA cards is checked. The driver of AMD cards and the processor are not |
+| 4.1: when memory runs out, lower the settings and try again | Not for settings that the user just saved. Those fail with a message, and one button brings back the last ones that worked. All other starts lower them (D46) |
+| 4.1: the user chooses the drive | Only for the model. The engine stays in the user's local folder, because its paths must be short (D43) |
+| 4.2: a clear message each for a sleeping PC and a lost connection | One message for both: the PC may be off or asleep, or the network is not connected. The other device cannot tell them apart |
+| 4.1: only the engine and its API server are used | Also its command line for setting up, and its tool that copies the draft layer out of the model file (D42, D46). Not its app, chat, agent or updates |
+
+**Not done yet, and part of the final tests:** README, guide, security policy and notices do not mention the built-in model. The privacy page mentions sharing, but not the downloads of the model and the engine, or the folder they are in.
+
+**A mistake that is known and not repaired.** After "Save and reload" the page still says "Ready" for a moment, while the old engine ends. A click on Delete in that moment is refused with "The built-in model is busy", and works a little later. Nothing is lost. The reason was read in the code and not proven with a test: `configure` in `strata.ts` saves the new settings before it sets the state to "starting". The window test "deletes the engine and the files it downloaded" can fail because of it, when many tests run at once. It failed once like this, and passed when its file ran alone.
