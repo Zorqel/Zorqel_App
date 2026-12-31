@@ -4,10 +4,11 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync
 import { createServer, type AddressInfo } from 'node:net'
 import { freemem } from 'node:os'
 import path from 'node:path'
-import type { StrataOffer, StrataPhase, StrataState } from '../../shared/types'
+import type { Monitor, StrataOffer, StrataPhase, StrataState } from '../../shared/types'
 import type { FetchLike } from '../providers/common'
 import { download, hashOf } from './download'
 import { amount, freeSpace, judge, readHardware, type Hardware, type Verdict } from './hardware'
+import { NOTHING, readTelemetry } from './monitor'
 import { pickPackages, readFeed, RELEASES, type Release } from './release'
 
 /** The one model of the first version. The address names a fixed revision, and the checksums are Hugging Face's own for it. */
@@ -87,6 +88,7 @@ export class Strata {
   private unloading: Promise<void> | null = null
   private active = 0
   private lastUse = Date.now()
+  private seen: { at: number; of: string; what: Promise<ReturnType<typeof readTelemetry> | null> } | null = null
   private timer: NodeJS.Timeout
   private closed = false
   private releases: Release[]
@@ -397,15 +399,20 @@ export class Strata {
   /** What the PC has left while the model is loaded. null: it is not loaded, so it takes nothing. */
   async room(): Promise<{ memory: number; graphics: number | null } | null> {
     if (!this.live) return null
+    const { used = null, total = null } = (await this.telemetry())?.card ?? {}
+    return { memory: freemem(), graphics: used === null || total === null ? null : Math.max(0, total - used) }
+  }
+  /** At most once a second, no matter how many look. It is no use of the model, so it never loads it or keeps it loaded. */
+  async monitor(): Promise<Monitor> {
+    const t = await this.telemetry(), { phase } = this
+    // It may have ended in between. The engine names only the request it works on, so Zorqel counts the others itself.
+    return !t || !this.live ? { ...NOTHING, phase } : { ...t, phase, waiting: t.active === null ? null : Math.max(0, this.active - t.active) }
+  }
+  private async telemetry(): Promise<ReturnType<typeof readTelemetry> | null> {
+    if (!this.live) return null
     const { baseUrl, apiKey } = this.live
-    let graphics: number | null = null
-    try {
-      const r = await this.fetch(`${baseUrl}/telemetry`, { headers: { authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(3000) })
-      const { hardware: h } = (await r.json()) as { hardware?: { gpus?: { mem_used?: number; mem_total?: number }[]; gpu_mem_used?: number; gpu_mem_total?: number } }
-      const used = h?.gpus?.[0]?.mem_used ?? h?.gpu_mem_used, total = h?.gpus?.[0]?.mem_total ?? h?.gpu_mem_total
-      if (typeof used === 'number' && typeof total === 'number' && total > 0) graphics = Math.max(0, total - used)
-    } catch { /* Not reported. */ }
-    return { memory: freemem(), graphics }
+    if (!this.seen || this.seen.of !== baseUrl || Date.now() - this.seen.at > 900) this.seen = { at: Date.now(), of: baseUrl, what: this.fetch(`${baseUrl}/telemetry`, { headers: { authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(3000), redirect: 'error' }).then(async (r) => (r.ok ? readTelemetry(await r.json()) : null)).catch(() => null) }
+    return this.seen.what
   }
 
   private async run(version: string, signal: AbortSignal): Promise<void> {

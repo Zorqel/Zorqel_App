@@ -178,6 +178,18 @@ export interface StrataState {
   /** Unloads after so many minutes without use. 0: never. */
   idleMinutes: number
 }
+/** What the engine reports about itself and the PC now. null: it does not say. Speeds are in tokens per second. */
+export interface Monitor {
+  phase: StrataPhase
+  reading: number | null; writing: number | null
+  /** The most that fits, and what the running request takes. */
+  context: number | null; used: number | null
+  active: number | null; waiting: number | null
+  /** The last answer that was finished. */
+  last: { reading: number | null; writing: number | null; used: number | null } | null
+  card: { name: string | null; used: number | null; total: number | null; load: number | null; temperature: number | null } | null
+  memory: { used: number | null; total: number | null } | null
+}
 export type Level = 'well' | 'slow' | 'too_big' | 'unsupported'
 export interface StrataPart { name: string; by: string; licence: string; page: string; /** Bytes that are still to be downloaded. null: not known for this PC. */ size: number | null }
 /** Everything the user sees before the installation. */

@@ -101,6 +101,31 @@ describe.skipIf(!model || !home)('Strata on this PC', () => {
     } finally { await share.dispose(); await other.close() }
   }, 200_000)
 
+  it('shows its real numbers, here and on another Zorqel, without costing speed', async () => {
+    const share = new Share(k.app.db, k.app.vault, k.app.connections, k.app.gateway, { networks: () => [{ id: 'Test', address: '127.0.0.1', encrypted: false }] }), other = makeApp()
+    try {
+      await share.turnOn('Test')
+      const from = await other.connect(share.state().address!, k.app.connections.model(ref()).modelId, 'custom', await share.key())
+      const write = async (look: boolean) => {
+        const seen: object[] = [], timer = look ? setInterval(() => void other.connections.monitor(from).then((m) => m && seen.push(m)), 2000) : undefined
+        try { for await (const e of k.app.gateway.stream({ modelRef: ref(), system: '', tools: [], thinkTokens: 0, turns: [{ role: 'user', images: [], text: 'Count from 1 to 200 in words, one number on each line.' }] }, AbortSignal.timeout(60_000))) void e } finally { clearInterval(timer) }
+        // It is read again only after a second.
+        await new Promise((r) => setTimeout(r, 1500))
+        return { seen, after: (await s.monitor()) }
+      }
+      const speeds: { look: boolean; writing: number }[] = []
+      let busy: any = null
+      for (const look of [false, true, false, true]) { const r = await write(look); speeds.push({ look, writing: r.after.last!.writing! }); busy ??= r.seen.at(-1) ?? null }
+      note({ what: 'monitor', idle: await s.monitor(), busy, speeds, room: await s.room() })
+      expect(busy).toMatchObject({ phase: 'ready', active: 1 })
+      for (const v of [busy.writing, busy.used, busy.card.used, busy.card.total, busy.card.load, busy.card.temperature, busy.memory.used]) expect(v).toBeGreaterThan(0)
+      expect(await s.monitor()).toMatchObject({ active: 0, waiting: 0, writing: null })
+      const mean = (look: boolean) => { const v = speeds.filter((x) => x.look === look).map((x) => x.writing); return v.reduce((a, b) => a + b, 0) / v.length }
+      // Two runs each differ by some percent on their own. D45 has the exact comparison.
+      expect(mean(true), 'looking must not slow it down').toBeGreaterThan(mean(false) * 0.9)
+    } finally { await share.dispose(); await other.close() }
+  }, 200_000)
+
   it('stops, starts again, and leaves no key on the disk', async () => {
     const { apiKey } = s.address()!
     for (const f of ['zorqel.json', 'strata-qwen4-35b-a3b-ud-iq4_xs.json', 'strata-qwen4-35b-a3b-ud-iq4_xs.log']) {

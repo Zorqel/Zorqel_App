@@ -112,6 +112,28 @@ test('takes the port and the key of the user', async () => {
   await shot('share-port')
 })
 
+test('another Zorqel sees how the shared model is doing, but only with the key', async () => {
+  // The same Zorqel takes the place of the other device.
+  await app.page.getByRole('tab', { name: 'Connections' }).click()
+  await app.page.getByRole('button', { name: 'Add connection' }).click()
+  const d = app.page.getByRole('dialog')
+  await d.getByLabel('Name', { exact: true }).fill('Desktop PC')
+  await d.getByLabel('Base URL').fill(address)
+  await d.getByLabel(/^API key/).fill(key)
+  await d.getByRole('button', { name: 'Save' }).click()
+  await app.page.getByRole('region', { name: 'Desktop PC' }).getByRole('button', { name: /^Set up/ }).click()
+  const monitor = app.page.getByRole('dialog').getByRole('region', { name: 'Monitor' })
+  await expect(monitor).toContainText('Loaded')
+  await expect(monitor).toContainText('14.3 GB of 16.0 GB (90%)')
+  await monitor.scrollIntoViewIfNeeded()
+  await shot('monitor-remote')
+  await app.page.evaluate(() => (window as any).zorqel.invoke('share.newKey', {}))
+  await expect(monitor.getByRole('alert')).toContainText('did not accept the API key')
+  await expect(monitor).not.toContainText('14.3 GB')
+  await app.page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
+  await app.page.getByRole('tab', { name: 'Local models' }).click()
+})
+
 test('after turning it off nothing answers, and closing the window ends Zorqel', async () => {
   await button('Turn off sharing').click()
   await expect(button('Turn on sharing')).toBeVisible()

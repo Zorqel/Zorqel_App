@@ -86,6 +86,7 @@ export function httpError(status: number, body: string, headers: Headers | undef
   if (own && status >= 502 && status <= 504) return new ModelError('server', 'The address answers, but the model server behind it does not. It may be starting, loading a model, or turned off.', detail)
   if (status === 401 || status === 403 || (status === 400 && /api.?key/i.test(said))) return new ModelError('auth', 'The provider did not accept the API key. Check the key in Settings, and that it may use this model.', detail)
   if (status === 402 || /insufficient.{0,20}(balance|quota|credit)|credit balance/i.test(said)) return new ModelError('billing', 'The provider says the account has no credit left.', detail)
+  if (own && status === 429) return new ModelError('rate_limit', `Your server is busy with other requests.${wait > 0 ? ` Try again in ${wait} seconds.` : ' Wait a moment, then retry.'}`, detail)
   if (status === 429) return new ModelError('rate_limit', `The provider is limiting requests.${wait > 0 ? ` Try again in ${wait} seconds.` : ' Wait a moment, then retry.'}`, detail)
   if (status === 404) return new ModelError('not_found', 'The provider could not find this model or address. Check the model name and base URL.', detail)
   if (status === 408 || status === 504) return new ModelError('timeout', 'The provider took too long to answer.', detail)

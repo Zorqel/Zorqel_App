@@ -214,7 +214,7 @@ export function BrainView({ brain, connections, models, servers, speeds, setting
       <div className="work">
         <div className="scroll" ref={scroll} tabIndex={-1} onScroll={(e) => { const s = e.currentTarget; follow.current = s.scrollHeight - s.scrollTop - s.clientHeight < 60 }}>
           {!task ? <div className="welcome"><Mark /><h2>What should be done in {project.name}?</h2><p>{rules(project)}. You can change this under Tools, next to the message box.</p></div>
-            : <ol className="steps" aria-label="Activity">{steps.map((s) => <StepRow key={s.id} step={s} />)}{running && <li><Live speed={speeds[task.id] ?? null} state={task.decision ? 'Waits for your decision' : task.pausing ? 'Pausing after this step' : task.phase && task.phase !== 'working' ? PHASE[task.phase] : undefined} /></li>}</ol>}
+            : <ol className="steps" aria-label="Activity">{steps.map((s) => <StepRow key={s.id} step={s} />)}{running && <li><Live modelRef={task.modelRef} speed={speeds[task.id] ?? null} state={task.decision ? 'Waits for your decision' : task.pausing ? 'Pausing after this step' : task.phase && task.phase !== 'working' ? PHASE[task.phase] : undefined} /></li>}</ol>}
         </div>
         {task && (!running || task.plan.length > 0 || task.changes.length > 0 || task.review === 'open' || !!task.rescue || task.parts.length > 0 || !!panel?.rescues.list.length || !!panel?.final || !!panel?.tryout || !!panel?.suggestions.length || !!panel?.troubles.length) && <Results key={task.id} task={task} running={running} panel={panel} />}
       </div>

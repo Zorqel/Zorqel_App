@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { BrainProject, McpServer, Permission, Speed } from '../../shared/types'
 import { call, formatTime } from './api'
+import { useLoading } from './Monitor'
 import { Dialog, ErrorText, useAction } from './ui'
 
 interface Props {
@@ -57,9 +58,10 @@ export function ToolMenu({ servers, scope, place, project, onProject, noTools, o
 const PHASE: Record<Speed['phase'], string> = { reading: 'Reading', thinking: 'Thinking', writing: 'Writing', preparing: 'Preparing a tool call' }
 
 /** What the model does right now. The speed is an estimate, because servers count exactly only at the end. */
-export function Live({ speed, state }: { speed: Speed | null; state?: string | undefined }) {
+export function Live({ speed, state, modelRef = null }: { speed: Speed | null; state?: string | undefined; modelRef?: string | null }) {
+  const loading = useLoading(modelRef, !speed || (speed.phase === 'reading' && speed.read === undefined))
   const [now, setNow] = useState(Date.now)
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(t) }, [])
-  return <span className="live"><span className="pulse" aria-hidden="true" />{state && <strong>{state}</strong>}{speed && <span className="hint">{PHASE[speed.phase]}{speed.read !== undefined && ` ${Math.round(speed.read * 100)}%`}{speed.perSecond !== null && ` · ≈ ${formatSpeed(speed.perSecond)}`} · {formatTime(Math.max(0, Math.floor((now - speed.since) / 1000) * 1000))}</span>}</span>
+  return <span className="live"><span className="pulse" aria-hidden="true" />{state && <strong>{state}</strong>}{loading ? <span className="hint">The model is loading. This can take a minute.{speed && ` · ${formatTime(Math.max(0, Math.floor((now - speed.since) / 1000) * 1000))}`}</span> : speed && <span className="hint">{PHASE[speed.phase]}{speed.read !== undefined && ` ${Math.round(speed.read * 100)}%`}{speed.perSecond !== null && ` · ≈ ${formatSpeed(speed.perSecond)}`} · {formatTime(Math.max(0, Math.floor((now - speed.since) / 1000) * 1000))}</span>}</span>
 }
 export const formatSpeed = (n: number): string => `${n < 10 ? n.toFixed(1) : Math.round(n)} tokens/s`

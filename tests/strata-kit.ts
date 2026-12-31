@@ -29,25 +29,40 @@ fs.appendFileSync(path.join(KIT, 'starts.txt'), JSON.stringify({ version: VERSIO
 console.log('using the key ' + key)
 if (mode.broken === VERSION) { console.log('error: cannot load'); process.exit(3) }
 if (mode.needsReserve > reserve || mode.maxContext < context) { console.log('hipErrorOutOfMemory: the card is full'); process.exit(3) }
-http.createServer((q, r) => {
+let working = 0, finished = 0, asked = 0
+const server = http.createServer((q, r) => {
   if (!mode.open && q.headers.authorization !== 'Bearer ' + key) { r.writeHead(401).end('{}'); return }
   const json = (v) => r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(v))
   if (q.url === '/v1/models') return json({ data: [{ id: 'fake-qwen' }] })
   if (q.url.startsWith('/props')) return json({ build_info: 'Strata ' + VERSION, default_generation_settings: { n_ctx: context } })
   if (q.url === '/crash') process.exit(5)
-  if (q.url === '/v1/telemetry' && mode.graphics) return json({ hardware: { gpus: [{ mem_used: mode.graphics[0], mem_total: mode.graphics[1] }] } })
+  if (q.url === '/v1/telemetry' && mode.silent) return r.writeHead(404).end('{}')
+  if (q.url === '/v1/telemetry') {
+    asked++
+    const [mem_used, mem_total] = mode.graphics || [15371075584, 17163091968]
+    return json({
+      schema_version: 1, instance: { state: 'ready' }, model: { id: 'fake-qwen', loaded: true, context }, asked,
+      work: { active: working, queued: 0, requests: working ? [{ id: 'a', state: 'admitted', prompt_tokens: 83369, generated: null }] : [] },
+      rates: { answer_tok_s: working ? 86.1 : null, prefill_tok_s: working ? 2596 : null },
+      devices: mode.noCard ? [] : [{ index: 0, name: 'AMD Radeon RX 7800 XT', mem_used, mem_total, util: working ? 96 : 1, temp: 50, power: 232 }], ram: { used: 21303869440, total: 34282012672 },
+      recent: finished ? [{ id: 'b', prompt_tokens: 1000, reused: 200, output_tokens: 600, prompt_ms: 400, decode_ms: 6000 }] : []
+    })
+  }
   let body = ''
   q.on('data', (d) => { body += d }).on('end', () => {
     if (q.url !== '/v1/chat/completions') { r.writeHead(404).end('{}'); return }
     const b = JSON.parse(body), send = (delta, finish_reason = null) => r.write('data: ' + JSON.stringify({ id: 'x', choices: [{ delta, finish_reason }] }) + '\n\n')
     fs.writeFileSync(path.join(KIT, 'last.json'), body)
     if (JSON.stringify(b.messages).includes('image_url')) { r.writeHead(400).end('{"error":{"message":"no vision encoder"}}'); return }
+    working++
+    r.on('close', () => { working--; finished++ })
     r.writeHead(200, { 'content-type': 'text/event-stream' })
     if (b.tools && !mode.noTools) send({ tool_calls: [{ index: 0, id: 'c1', function: { name: b.tools[0].function.name, arguments: '{"city":"Oslo"}' } }] }, 'tool_calls')
     else send({ content: 'Hello from ' + VERSION }, 'stop')
     setTimeout(() => r.end('data: [DONE]\n\n'), mode.slow || 0)
   })
-}).listen(Number(arg('--port')), arg('--host'), () => console.log('ready: http://127.0.0.1:' + arg('--port') + '/v1'))`
+})
+setTimeout(() => server.listen(Number(arg('--port')), arg('--host'), () => console.log('ready: http://127.0.0.1:' + arg('--port') + '/v1')), mode.loads || 0)`
 
 export const CARD: Hardware = { cards: [{ name: 'AMD Radeon RX 7800 XT', vendor: 'amd', memory: 0x3ff000000, driver: '32.0.32031.5009' }], memory: 32 * 1024 ** 3 - 100_000_000, free: 100 * 1024 ** 3 }
 const GGUF = Buffer.alloc(200_000, 'GGUF')

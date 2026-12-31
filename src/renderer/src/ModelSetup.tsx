@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { agentContext, fieldsFor, limitWarning, NO_SETUP, reasoningLevels, SETUP_PRESETS, type ModelSetup, type ServerInfo, type SetupField } from '../../shared/setup'
 import type { Connection, Model } from '../../shared/types'
 import { call, formatCount } from './api'
+import { RemoteMonitor } from './Monitor'
 import { Dialog, ErrorText, useAction } from './ui'
 
 type NumberField = Exclude<SetupField, 'reasoning' | 'preserve'>
@@ -82,6 +83,7 @@ function ServerPanel({ model, onInfo }: { model: Model; onInfo: (i: ServerInfo) 
         {info.problems.map((p) => <p key={p} className="hint">{p}</p>)}
         {!facts.some(([, v]) => v) && <p className="hint">This server does not offer llama.cpp's info pages. Chat and Brain work without them.</p>}
       </>}
+      <RemoteMonitor modelRef={model.id} />
       <p className="hint">Only shown here. Context size, GPU and memory options can only be changed on the PC that runs the server.</p>
     </section>
   )

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Payload } from '../shared/ipc'
-import { BUILT_IN, type Connection, type Model, type TestResult, type Tri } from '../shared/types'
+import { BUILT_IN, type Connection, type Model, type Monitor, type TestResult, type Tri } from '../shared/types'
 import type { Db, Row } from './db'
 import { factsProvider, findFacts, ModelFacts, type Facts } from './facts'
 import { isLocalAddress } from '../shared/network'
@@ -8,9 +8,10 @@ import { estimateTokens, NO_SETUP, type ModelSetup, type ServerInfo } from '../s
 import { builtInPrice } from './prices'
 import { hiddenReasons } from './relevance'
 import { anthropicAdapter } from './providers/anthropic'
-import { ModelError, type Adapter, type FetchLike, type Route } from './providers/common'
+import { httpError, ModelError, networkError, type Adapter, type FetchLike, type Route } from './providers/common'
 import { openaiAdapter } from './providers/openai'
 import { countTokens, serverInfo, servedContext, type ServerKind } from './served'
+import { MONITOR } from './strata/monitor'
 import type { Vault } from './vault'
 
 export const adapterFor = (type: Connection['type']): Adapter => (type === 'anthropic' ? anthropicAdapter : openaiAdapter)
@@ -23,12 +24,16 @@ export interface BuiltIn {
   reach(): Promise<Address>
   /** It stays loaded until the returned function is called. */
   use(): () => void
+  /** Never loads it. */
+  monitor(): Promise<Monitor>
 }
 
 export class Connections {
   private facts: ModelFacts
   /** Which models a running llama.cpp or Strata offers. Read again before every task. */
   private kinds = new Map<string, ServerKind>()
+  /** Servers without a monitor, and until when they are not asked again. */
+  private without = new Map<string, number>()
   /** The model that Zorqel runs itself. */
   builtIn: BuiltIn | null = null
   /** Called when the server of a model reports another context size. */
@@ -169,6 +174,21 @@ export class Connections {
   async server(id: string): Promise<ServerInfo> {
     if (!this.model(id).own) throw new Error('This is only available for your own servers.')
     return serverInfo(await this.route(id), this.fetch)
+  }
+  /** Of the built-in model, or of one that another Zorqel shares. null: this server has none. Cloud providers are never asked. */
+  async monitor(id: string): Promise<Monitor | null> {
+    const m = this.model(id)
+    if (m.connectionId === BUILT_IN) return this.builtIn?.monitor() ?? null
+    if (!m.own) return null
+    const { baseUrl, apiKey } = await this.route(id)
+    if ((this.without.get(baseUrl) ?? 0) > Date.now()) return null
+    let r: Response
+    try { r = await this.fetch(`${baseUrl.replace(/\/+$/, '')}/monitor`, { headers: apiKey ? { authorization: `Bearer ${apiKey}` } : {}, signal: AbortSignal.timeout(8000), redirect: 'error' }) } catch (e) { throw networkError(e, apiKey, false, true) }
+    if (r.status === 401 || r.status === 403 || r.status >= 502) throw httpError(r.status, await r.text().catch(() => ''), r.headers, apiKey, true)
+    const said = r.ok ? MONITOR.safeParse(await r.json().catch(() => null)) : null
+    if (said?.success) return said.data
+    this.without.set(baseUrl, Date.now() + 60_000)
+    return null
   }
   async tokens(id: string, text: string): Promise<{ count: number; exact: boolean }> {
     const exact = text && this.model(id).own ? await this.route(id).then((r) => countTokens(r, text, this.fetch), () => null) : null

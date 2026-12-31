@@ -65,7 +65,9 @@ export async function serverInfo(route: Target, fetch: FetchLike, timeoutMs = 50
   }
   const props = await get('/props'), sleeping = typeof props?.is_sleeping === 'boolean' ? props.is_sleeping : null
   if (sleeping) problems.push('/slots was not read, because that would wake the sleeping model.')
-  const answer = sleeping ? null : await get('/slots'), slots: any[] | null = Array.isArray(answer) ? answer : null
+  // Another Zorqel has a monitor instead.
+  const shared = /shared by Zorqel/.test(String(props?.build_info))
+  const answer = sleeping || shared ? null : await get('/slots'), slots: any[] | null = Array.isArray(answer) ? answer : null
   const start = props?.default_generation_settings, params = start?.params ?? start
   // A slot shows the values of its last request. Its prompt is never read.
   const used = slots?.filter((s) => s?.params).sort((a, b) => Number(!!b.is_processing) - Number(!!a.is_processing) || (b.id_task ?? -1) - (a.id_task ?? -1))[0]

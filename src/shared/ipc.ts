@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { ServerInfo } from './setup'
 import { PROVIDER_TYPES } from './types'
-import type { AttachmentInfo, BrainProject, Chat, Connection, FileDiff, McpPreset, McpServer, Message, Model, Panel, Progress, Project, ProjectNote, ResetPreview, SandboxStatus, SearchHit, Settings, SetupState, ShareState, StartCheck, Step, StrataOffer, StrataState, Task, TestResult, UndoResult, UpdateState } from './types'
+import type { AttachmentInfo, BrainProject, Chat, Connection, FileDiff, McpPreset, McpServer, Message, Model, Panel, Progress, Project, ProjectNote, ResetPreview, SandboxStatus, SearchHit, Settings, SetupState, Monitor, ShareState, StartCheck, Step, StrataOffer, StrataState, Task, TestResult, UndoResult, UpdateState } from './types'
 
 const id = z.string().min(1).max(100)
 const text = z.string().max(4_000_000)
@@ -48,6 +48,7 @@ export const schemas = {
   'models.remove': id,
   'models.setup': z.object({ id, setup }),
   'models.server': id,
+  'models.monitor': id,
   'models.tokens': z.object({ id, text: z.string().max(200_000) }),
   'chats.list': z.void(),
   'chats.create': z.object({ projectId: id.nullable(), modelRef: id.nullable(), adopt: z.boolean().optional() }),
@@ -159,6 +160,7 @@ export const schemas = {
   'strata.idle': z.number().int().min(0).max(1440),
   /** files: also the model, when Zorqel downloaded it. */
   'strata.remove': z.object({ files: z.boolean() }),
+  'strata.monitor': z.void(),
   'share.get': z.void(),
   'share.on': z.object({ network: z.string().min(1).max(200) }),
   'share.off': z.void(),
@@ -189,6 +191,8 @@ export interface Results {
   'models.remove': void
   'models.setup': void
   'models.server': ServerInfo
+  /** null: this server has none. */
+  'models.monitor': Monitor | null
   'models.tokens': { count: number; exact: boolean }
   'chats.list': Chat[]
   'chats.create': Chat
@@ -285,6 +289,7 @@ export interface Results {
   'strata.back': void
   'strata.idle': void
   'strata.remove': void
+  'strata.monitor': Monitor
   'share.get': ShareState
   'share.on': void
   'share.off': void

@@ -129,7 +129,7 @@ const Entry = memo(function Entry({ message: m, running, speed, onPreview, onRet
               <div className="row"><button className="primary" disabled={busy || !editing.trim()}>Send again</button><button type="button" onClick={() => setEditing(null)}>Cancel</button><span className="hint">The earlier version is kept.</span></div>
             </form>
           : user ? <div className="plain">{m.text}</div> : <Markdown text={m.text} onPreview={onPreview} />}
-        {m.status === 'streaming' && <Live speed={speed} />}
+        {m.status === 'streaming' && <Live speed={speed} modelRef={m.modelRef} />}
         {m.status === 'stopped' && <p className="hint">Stopped before it finished.</p>}
         {m.error && <div className={m.error.code === 'cut_off' ? 'warn' : 'error'} role="alert">{m.error.message}{m.error.detail && <details><summary>Details</summary><code>{m.error.detail}</code></details>}</div>}
         {editing === null && m.status !== 'streaming' && (

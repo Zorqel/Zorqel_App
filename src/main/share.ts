@@ -43,7 +43,7 @@ export function readNetworks(all = networkInterfaces()): ShareNetwork[] {
 
 /**
  * The one server of Zorqel that other devices can reach, only when the user turned it on. The engine itself stays on 127.0.0.1.
- * It knows three requests: the list with the one model, what the model can do, and a chat. Everything else is refused.
+ * It knows four requests: the list with the one model, what the model can do, how it is doing, and a chat. Everything else is refused.
  */
 export class Share {
   onChange: (state: ShareState) => void = () => {}
@@ -204,6 +204,8 @@ export class Share {
     if (what === 'GET /v1/models') { this.seen(from); return json(200, { object: 'list', data: [{ id: model.modelId, object: 'model', owned_by: 'zorqel', ...(model.contextSize ? { context_length: model.contextSize } : {}), capabilities: Object.fromEntries((['tools', 'images', 'reasoning'] as const).filter((k) => model[k] !== 'unknown').map((k) => [{ tools: 'function_calling', images: 'vision', reasoning: 'reasoning' }[k], model[k] === 'yes'])) }] }) }
     // Another Zorqel reads the real context here, and that it can limit the thinking. This is Zorqel's own answer, not the engine's.
     if (what === 'GET /props') { this.seen(from); return json(200, { build_info: 'Strata, shared by Zorqel', model_alias: model.modelId, total_slots: 1, default_generation_settings: model.contextSize ? { n_ctx: model.contextSize } : {} }) }
+    // Also while the model is not loaded, and without loading it.
+    if (what === 'GET /v1/monitor' && this.connections.builtIn) { this.seen(from); return json(200, await this.connections.builtIn.monitor()) }
     if (what !== 'POST /v1/chat/completions') return refuse(404, 'This is not shared.')
     if (this.active >= MAX_REQUESTS) return refuse(429, 'Too many requests are waiting. Try again later.', { 'retry-after': '10' })
     if (Number(req.headers['content-length'] ?? 0) > MAX_BODY) return refuse(413, 'The request is too large.')
