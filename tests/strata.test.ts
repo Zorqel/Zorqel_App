@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { servedContext } from '../src/main/served'
 import { connectStrata, tightRoom } from '../src/main/strata/connect'
 import { download } from '../src/main/strata/download'
-import { judge, nvidiaDriver, older, readAvx2, readCards, readHardware } from '../src/main/strata/hardware'
+import { judge, nvidiaDriver, cardWorks, older, readAvx2, readCards, readHardware } from '../src/main/strata/hardware'
 import { readFeed } from '../src/main/strata/release'
 import { profile, Strata, type StrataOptions } from '../src/main/strata/strata'
 import { BUILT_IN, type StrataState } from '../src/shared/types'
@@ -233,7 +233,7 @@ describe('the model files', () => {
     const s = make()
     expect(s.state().phase).toBe('paused')
     await s.install()
-    expect(kit.asked[0]).toEqual({ url: '/model/model.gguf', range: `bytes=${have}-` })
+    expect(kit.asked.find((a) => a.url.includes('/model/'))).toEqual({ url: '/model/model.gguf', range: `bytes=${have}-` })
     expect(await ask()).toBe('Hello from 1.0.0')
     writeFileSync(path.join(kit.get.folder, 'holiday.jpg'), 'x')
     await s.remove({ files: true })
@@ -259,11 +259,12 @@ describe('the model files', () => {
     await expect(s.install(kit.get)).rejects.toThrow('not the official file')
     expect(readdirSync(kit.get.folder)).toEqual([])
     writeFileSync(mine, bad)
+    kit.asked.length = 0
     await expect(s.install(kit.mine)).rejects.toThrow('not the file that was tested')
     expect(readFileSync(mine).equals(bad)).toBe(true)
     await s.remove({ files: true })
     expect(existsSync(mine)).toBe(true)
-    expect(kit.asked.every((a) => a.url.includes('model')), 'nothing else was fetched').toBe(true)
+    expect(kit.asked, 'nothing was fetched for a file that is refused').toEqual([])
   })
 
   it('shows sizes, places and licences before, and looks at the drive of each part', async () => {
@@ -458,6 +459,27 @@ describe('the PC', () => {
     expect(having('31.0.21013.1000'), 'only a warning, because nobody names an oldest driver').toMatchObject({ level: 'well', note: expect.stringContaining('31.0.21013.1000 is older') })
     expect(having('').note).toContain('does not say which AMD driver')
     expect(say([card('Microsoft Basic Display Adapter', 0)])).toMatchObject({ level: 'unsupported', reason: expect.stringContaining('basic driver') })
+  })
+
+  it('asks the engine about the card before the model is downloaded, and stops only when the answer is clear', async () => {
+    // The lines that Strata's program prints, from its source at the pinned version.
+    const good = 'device 0: AMD Radeon RX 7800 XT\r\n  arch gfx1101, 16.0 GiB, wave32\r\n', built = 'device 0: AMD Radeon(TM) Graphics\r\n  arch gfx1036, 0.5 GiB, wave32\r\n  cannot run: no code for it\r\n'
+    expect([good, built + good.replace('device 0', 'device 1'), built, '(no GPU device)\r\n', 'device 0: (the runtime cannot describe it)\n', '', 'strata-device: failed'].map(cardWorks)).toEqual([true, true, false, false, false, null, null])
+    const { kit, make } = await setUp(), model = () => kit.asked.filter((a) => a.url.includes('/model/')).length
+    let said = '(no GPU device)\n', times = 0
+    const look = async () => { times++; return said }, s = make(['1.0.0'], { look })
+    await expect(s.install(kit.get)).rejects.toThrow('Get the newest driver from AMD')
+    expect([model(), times, kit.starts().length, s.state().phase]).toEqual([0, 1, 0, 'failed'])
+    // After a new driver it goes on, and does not download the engine again.
+    said = good
+    const before = kit.asked.filter((a) => a.url.includes('q4-lite')).length
+    await s.install()
+    expect([s.state().phase, model(), times, kit.asked.filter((a) => a.url.includes('q4-lite')).length - before]).toEqual(['ready', 1, 2, 0])
+    // No clear answer stops nobody. The package of these tests has no such program in it.
+    const other = await setUp()
+    await other.make().install(other.kit.get)
+    expect(existsSync(path.join(other.kit.root, '1.0.0/look'))).toBe(false)
+    expect(existsSync(path.join(other.kit.root, '1.0.0/card.txt')), 'so it asks again the next time').toBe(false)
   })
 
   it('says both before the installation, and refuses a processor that cannot do it before anything is downloaded', async () => {

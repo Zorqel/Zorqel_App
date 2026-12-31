@@ -83,7 +83,7 @@ export async function strataKit(versions: string[]) {
   mkdirSync(files)
   writeFileSync(path.join(files, 'model.gguf'), GGUF)
   const raw = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32), served = new Map<string, Buffer>([['/model/model.gguf', GGUF], ['/model/eyes.gguf', EYES]])
-  const asked: { url: string; range: string | undefined }[] = [], net: { cutAfter: number | null; off: boolean; slow: boolean } = { cutAfter: null, off: false, slow: false }
+  const asked: { url: string; range: string | undefined }[] = [], net: { cutAfter: number | null; off: boolean; /** Everything, or only addresses with this in them. */ slow: boolean | string } = { cutAfter: null, off: false, slow: false }
   const releases: Release[] = versions.map((version) => {
     const at = path.join(dir, `src-${version}`), zip = path.join(dir, `${version}.zip`)
     for (const d of ['', 'tools', 'data']) mkdirSync(path.join(at, d))
@@ -105,7 +105,7 @@ export async function strataKit(versions: string[]) {
     const part = body.subarray(from)
     r.writeHead(range ? 206 : 200, { 'content-length': part.length })
     if (net.cutAfter !== null && part.length > net.cutAfter) { r.write(part.subarray(0, net.cutAfter), () => setTimeout(() => r.destroy(), 30)); return }
-    if (!net.slow) { r.end(part); return }
+    if (typeof net.slow === 'string' ? !q.url!.includes(net.slow) : !net.slow) { r.end(part); return }
     let sent = 0
     const timer = setInterval(() => { r.write(part.subarray(sent, sent += 5000)); if (sent >= part.length) r.end() ; if (sent >= part.length || r.destroyed) clearInterval(timer) }, 200)
   })

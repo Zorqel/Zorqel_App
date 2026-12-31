@@ -49,6 +49,16 @@ export async function freeSpace(folder: string): Promise<number> {
 
 /** NVIDIA's own number of a driver, from the one that Windows shows: 32.0.15.8088 is 580.88. */
 export const nvidiaDriver = (windows: string): number => Number(windows.replace(/\D/g, '').slice(-5)) / 100
+/**
+ * What the engine's own program says about the graphics cards. False only when it clearly says that none can be used.
+ * Its lines: "device 0: name", then "arch gfx1101, 15.9 GiB, wave32", and "cannot run: why" for a card it has no code for.
+ */
+export function cardWorks(text: string): boolean | null {
+  if (/^\(no GPU device\)\s*$/m.test(text)) return false
+  const cards = text.split(/^(?=device \d+:)/m).filter((b) => /^device \d+:/.test(b))
+  if (!cards.length) return null
+  return cards.some((b) => !/^\s+cannot run:/m.test(b) && !b.includes('cannot describe it'))
+}
 export const amount = (bytes: number): string => `${Math.round(bytes / GB)} GB`
 
 /** Which package of the engine a card needs. The lists come from Strata's signed list of packages for 0.2.47. */

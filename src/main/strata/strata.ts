@@ -8,7 +8,7 @@ import { checkLoad, RECOMMENDED, sameLoad, type LoadSettings, type Measured } fr
 import type { Monitor, StrataOffer, StrataPhase, StrataState } from '../../shared/types'
 import type { FetchLike } from '../providers/common'
 import { download, hashOf } from './download'
-import { amount, freeSpace, judge, readHardware, type Hardware, type Verdict } from './hardware'
+import { amount, cardWorks, freeSpace, judge, readHardware, type Card, type Hardware, type Verdict } from './hardware'
 import { less, LEVELS, profile, type Parts, type Profile } from './load'
 import { NOTHING, readTelemetry } from './monitor'
 import { pickPackages, readFeed, RELEASES, type Release } from './release'
@@ -70,6 +70,8 @@ export interface StrataOptions {
   releases?: Release[]; model?: ModelOffer; hardware?: () => Promise<Hardware>
   /** The program that runs Strata's files. It brings its own Python. */
   python?: (program: string) => string
+  /** Asks the engine's own program which graphics cards it can use. */
+  look?: (file: string) => Promise<string>
   /** How long a start may take. */
   startMs?: number; pause?: number
   /** Where the model goes when the user chooses nothing. */
@@ -251,8 +253,12 @@ export class Strata {
         const short = await this.problem(place, pc.free)
         if (short) throw new Error(short)
         this.write({ model: place, pending: true })
-        await this.files(place, signal)
-        await this.get(release, verdict.use, home, signal)
+        // Files that are already there cost no download, so they come first.
+        if (!place.own) await this.files(place, signal)
+        // Otherwise the engine: it is much smaller, and it can say whether the driver works before the model is downloaded.
+        const engine = await this.get(release, verdict.use, home, signal)
+        if (verdict.use.backend === 'hip') await this.tryCard(engine, home, verdict.card!, signal)
+        if (place.own) await this.files(place, signal)
         await this.prepare(release, place.folder, home, signal)
         // The version before stays in use until the new one has answered.
         await this.end()
@@ -299,7 +305,7 @@ export class Strata {
     }
   }
 
-  private async get(release: Release, use: { backend: string; variant: string }, home: string, signal: AbortSignal): Promise<void> {
+  private async get(release: Release, use: { backend: string; variant: string }, home: string, signal: AbortSignal): Promise<string> {
     const store = path.join(home, 'feed')
     mkdirSync(store, { recursive: true })
     this.set('installing', 'Reading the list of packages')
@@ -328,6 +334,31 @@ export class Strata {
     if (!existsSync(path.join(from, 'strata.py')) || !existsSync(path.join(from, 'setup.py'))) throw new Error('The engine is not complete.')
     renameSync(from, program)
     rmSync(part, { recursive: true, force: true, maxRetries: 5 })
+    return path.join(store, engine.url)
+  }
+
+  /** Strata names no oldest driver for AMD cards, so its own program is asked. An unclear answer stops nobody: the first start shows it then. */
+  private async tryCard(engine: string, home: string, card: Card, signal: AbortSignal): Promise<void> {
+    const mark = path.join(home, 'card.txt'), asked = `${card.name} ${card.driver}`, folder = path.join(home, 'look')
+    if (existsSync(mark) && readFileSync(mark, 'utf8') === asked) return
+    this.set('installing', 'Checking whether the engine can use the graphics card')
+    const run = (file: string, args: string[], options: object = {}) => new Promise<string>((resolve, reject) => execFile(file, args, { windowsHide: true, timeout: 120_000, encoding: 'utf8', signal, ...options }, (e, out) => (e ? reject(e) : resolve(String(out)))))
+    let text = ''
+    try {
+      if (this.options.look) text = await this.options.look(engine)
+      else {
+        rmSync(folder, { recursive: true, force: true, maxRetries: 5 })
+        mkdirSync(folder, { recursive: true })
+        await run(path.join(system, 'tar.exe'), ['-xf', engine, '-C', folder], { timeout: 300_000 })
+        // The package may have one folder around everything.
+        const at = [folder, ...readdirSync(folder, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => path.join(folder, e.name))].find((d) => existsSync(path.join(d, 'strata-device.exe')))
+        if (at) text = await run(path.join(at, 'strata-device.exe'), ['--list-devices'], { cwd: at, env: this.env(home, { PATH: `${at};${path.join(at, 'rocm', 'bin')};${system};${path.dirname(system)}` }) })
+      }
+    } catch { /* Not a clear answer. */ } finally { try { rmSync(folder, { recursive: true, force: true, maxRetries: 5 }) } catch { /* Removed with the engine. */ } }
+    signal.throwIfAborted()
+    const works = cardWorks(text)
+    if (works === false) throw new Error(`The engine cannot use ${card.name} with the installed driver (${card.driver || 'unknown'}). Get the newest driver from AMD, restart the PC and try again.`)
+    if (works) writeFileSync(mark, asked)
   }
 
   /** Strata unpacks its engine and prepares the model. It starts nothing, and it cannot reach the internet by the usual ways. */
@@ -373,9 +404,9 @@ export class Strata {
     }
   }
 
-  /** Runs one of Strata's own programs. It gets nothing of the user's environment, and only folders of its own. */
-  private spawn(home: string, args: string[], extra: Record<string, string>): ChildProcess {
-    const program = path.join(home, 'program'), user = path.join(home, 'home'), at = (p: string) => { const d = path.join(user, p); mkdirSync(d, { recursive: true }); return d }
+  /** For Strata's own programs: nothing of the user's environment, and only folders of its own. */
+  private env(home: string, extra: Record<string, string>): Record<string, string> {
+    const user = path.join(home, 'home'), at = (p: string) => { const d = path.join(user, p); mkdirSync(d, { recursive: true }); return d }
     const env: Record<string, string> = {}
     for (const k of ['SystemRoot', 'windir', 'SystemDrive', 'ComSpec', 'PATHEXT', 'OS', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'PROCESSOR_IDENTIFIER', 'PROCESSOR_LEVEL', 'PROCESSOR_REVISION', 'ProgramData', 'ProgramFiles', 'ProgramW6432']) if (process.env[k]) env[k] = process.env[k]!
     const temp = at('Temp')
@@ -389,6 +420,10 @@ export class Strata {
       HTTP_PROXY: 'http://127.0.0.1:9', HTTPS_PROXY: 'http://127.0.0.1:9', ALL_PROXY: 'http://127.0.0.1:9', NO_PROXY: '127.0.0.1,localhost,::1',
       PYTHONUTF8: '1', PYTHONNOUSERSITE: '1', ...extra
     })
+    return env
+  }
+  private spawn(home: string, args: string[], extra: Record<string, string>): ChildProcess {
+    const program = path.join(home, 'program'), env = this.env(home, extra)
     const python = (this.options.python ?? ((p) => path.join(p, 'python', 'python.exe')))(program)
     return spawn(python, [path.join(program, args[0]!), ...args.slice(1)], { cwd: program, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
   }

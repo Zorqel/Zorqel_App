@@ -53,7 +53,8 @@ test('shows before the installation whether the model runs, what is downloaded a
 })
 
 test('pauses the download, and goes on after a restart', async () => {
-  kit.net.slow = true
+  // The engine comes first, and then the model, which is the large part.
+  kit.net.slow = '/model/'
   await button('Install').click()
   await expect(card().getByRole('status')).toContainText('Downloading the model')
   await button('Pause').click()
