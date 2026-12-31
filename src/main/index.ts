@@ -239,9 +239,8 @@ async function start(): Promise<void> {
     'strata.get': () => strata.state(),
     'strata.offer': (p) => strata.offer(p.folder, p.reuse),
     'strata.pick': async ({ reuse }) => {
-      const folder = (await dialog.showOpenDialog(window!, { title: reuse ? 'Choose the folder with the model files' : 'Choose where the model goes', properties: ['openDirectory'] })).filePaths[0]
-      // A folder of its own, so deleting the model never touches anything else.
-      return folder ? (reuse ? folder : path.join(folder, 'Zorqel models')) : null
+      const folder: string | undefined = standIn?.pick ?? (await dialog.showOpenDialog(window!, { title: reuse ? 'Choose the folder with the model files' : 'Choose where the model goes', properties: ['openDirectory'] })).filePaths[0]
+      return folder ? strata.choose(folder, reuse) : null
     },
     'strata.install': async (p) => {
       free()

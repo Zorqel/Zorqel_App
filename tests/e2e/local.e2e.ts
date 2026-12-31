@@ -20,7 +20,7 @@ const openPage = async () => { await app.page.getByRole('button', { name: 'Setti
 test.beforeAll(async () => {
   kit = await strataKit(['1.0.0'])
   const standIn = path.join(kit.dir, 'stand-in.json')
-  writeFileSync(standIn, JSON.stringify({ releases: kit.releases, model: kit.options.model, models: kit.get.folder, hardware: CARD, python: process.execPath, pause: 10, startMs: 20_000, minuteMs: 100 }))
+  writeFileSync(standIn, JSON.stringify({ releases: kit.releases, model: kit.options.model, models: kit.get.folder, hardware: CARD, python: process.execPath, pause: 10, startMs: 20_000, minuteMs: 100, pick: kit.files }))
   process.env.ZORQEL_TEST_STRATA = standIn
   app = await launch(dir)
 })
@@ -41,6 +41,15 @@ test('shows before the installation whether the model runs, what is downloaded a
   await expect(button('Install')).toBeDisabled()
   await card().getByLabel('Download them').click()
   await expect(button('Install')).toBeEnabled()
+  // Choosing a place that already has the model: it is used, and not downloaded again.
+  await button('Choose another place').click()
+  await expect(card()).toContainText('The model is already here')
+  await expect(card().getByLabel('Use files that I already have')).toBeChecked()
+  await expect(card()).toContainText(kit.files)
+  await expect(button('Install')).toBeEnabled()
+  await shot('local-found')
+  await card().getByLabel('Download them').click()
+  await expect(card()).toContainText(kit.get.folder)
 })
 
 test('pauses the download, and goes on after a restart', async () => {
@@ -114,8 +123,10 @@ test('deletes the engine and the files it downloaded, after asking', async () =>
 })
 
 test('uses files that are already there, and never deletes them', async () => {
-  // The folder dialog belongs to Windows, so the choice is handed over here.
-  await app.page.evaluate((folder) => (window as any).zorqel.invoke('strata.install', { folder, reuse: true }), kit.files)
+  // The folder dialog belongs to Windows, so the stand-in answers for it.
+  await button('Choose another place').click()
+  await expect(card()).toContainText('The model is already here')
+  await button('Install').click()
   await expect(card()).toContainText('You. Zorqel only reads them.', { timeout: 30_000 })
   await expect(button('Restart')).toBeVisible({ timeout: 15_000 })
   await button('Delete').click()

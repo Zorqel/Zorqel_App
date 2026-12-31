@@ -640,5 +640,6 @@ Built without a page, so nothing of it is visible yet. The page and the download
 - **Not encrypted at home.** The page says so before sharing is turned on. A certificate of our own would only add warnings that people learn to click away, so Tailscale is the recommended way, as the specification says.
 - **Tailscale was not tried.** Its network is found by its name. The owner decided not to install it for this step.
 - **The read-only monitor** for other devices comes with step 5.
+- **Found by the owner: files that were already there were not used.** "Download them" is selected first, and a folder chosen there was only the place for a new download. Now Zorqel looks for the model in each chosen folder and a little below it, also in the folders of Hugging Face, and uses it. If it is not there, the page says so at once.
 
 **On the real card,** without administrator rights, on one PC: a second Zorqel read the context of 131,072 tokens, got its answer and made a tool call. The first sign of an answer came after 0.17 s through sharing and 0.04 s directly. With three requests at once, one of which was cancelled after 3 s, the other two were done 0.6 to 0.7 s later. Two runs each, so these are hints.

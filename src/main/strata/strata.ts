@@ -42,6 +42,7 @@ const NO_MEMORY = /out of memory|OutOfMemory|bad_alloc|not enough (free )?(vram|
 const LONGEST = 60
 /** Packages, unpacked engine and prepared data, with some room. */
 const ENGINE_NEEDS = 4 * 1024 ** 3
+const OWN_FOLDER = 'Zorqel models'
 const system = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32')
 
 export interface StrataOptions {
@@ -157,6 +158,30 @@ export class Strata {
     if (!same && model) needs.push({ at: place.folder, bytes: model, free: await (this.options.free ?? freeSpace)(place.folder).catch(() => 0) })
     const short = needs.find((n) => n.free < n.bytes)
     return short ? `There is not enough space on drive ${drive(short.at)} ${amount(short.bytes)} are needed, and ${amount(short.free)} are free.` : null
+  }
+  private complete(folder: string): boolean { return this.model.files.every((f) => { try { return statSync(path.join(folder, f.name)).size === f.size } catch { return false } }) }
+  /** The folder with all files of the model, by name and size: this one, or one a little below it. Only looks. */
+  private locate(folder: string): string | null {
+    // Hugging Face keeps the data in "blobs", and the files with their names next to it in "snapshots".
+    let level = [path.basename(folder).toLowerCase() === 'blobs' ? path.dirname(folder) : folder]
+    for (let depth = 0, seen = 0; depth < 5 && level.length; depth++) {
+      const next: string[] = []
+      for (const dir of level) {
+        if (this.complete(dir)) return dir
+        if (++seen > 500) return null
+        try { for (const e of readdirSync(dir, { withFileTypes: true })) if (e.isDirectory() && e.name !== OWN_FOLDER) next.push(path.join(dir, e.name)) } catch { /* Not allowed to look there. */ }
+      }
+      level = next
+    }
+    return null
+  }
+  /** What a chosen folder means. Files that are already there are used, also when the user was about to download them. */
+  choose(folder: string, reuse: boolean): { folder: string; reuse: boolean } {
+    const found = this.locate(folder)
+    if (found) return { folder: found, reuse: true }
+    if (reuse) throw new Error(`The model was not found in ${folder}. Zorqel looks for ${this.model.files.map((f) => f.name).join(' and ')}, complete and with exactly these names.`)
+    // A folder of its own, so deleting the model never touches anything else.
+    return { folder: path.join(folder, OWN_FOLDER), reuse: false }
   }
   /** Everything the user should know before the installation. */
   async offer(folder: string | null, reuse: boolean): Promise<StrataOffer> {

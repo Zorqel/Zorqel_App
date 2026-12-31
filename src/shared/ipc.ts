@@ -274,7 +274,8 @@ export interface Results {
   'brain.removeTask': void
   'strata.get': StrataState
   'strata.offer': StrataOffer
-  'strata.pick': string | null
+  /** reuse: the model is already there. */
+  'strata.pick': { folder: string; reuse: boolean } | null
   'strata.install': void
   'strata.start': void
   'strata.stop': void

@@ -207,6 +207,18 @@ describe('running', () => {
 })
 
 describe('the model files', () => {
+  it('finds files that are already there, and downloads only to a folder of its own', async () => {
+    const { kit, make } = await setUp(), s = make(), hub = path.join(kit.dir, 'hub', 'models--x--y'), snapshot = path.join(hub, 'snapshots', 'abc', 'F'), empty = path.join(kit.dir, 'empty')
+    for (const d of [snapshot, path.join(hub, 'blobs'), empty]) mkdirSync(d, { recursive: true })
+    writeFileSync(path.join(snapshot, 'model.gguf'), readFileSync(path.join(kit.files, 'model.gguf')))
+    for (const picked of [snapshot, path.join(hub, 'snapshots'), hub, path.join(hub, 'blobs')]) for (const reuse of [true, false]) expect(s.choose(picked, reuse), `${picked} ${reuse}`).toEqual({ folder: snapshot, reuse: true })
+    expect(s.choose(empty, false)).toEqual({ folder: path.join(empty, 'Zorqel models'), reuse: false })
+    expect(() => s.choose(empty, true)).toThrow('was not found')
+    writeFileSync(path.join(snapshot, 'model.gguf'), 'GG')
+    expect(() => s.choose(hub, true), 'not complete').toThrow('was not found')
+    expect(readdirSync(empty), 'looking writes nothing').toEqual([])
+  })
+
   it('downloads them, pauses, goes on after Zorqel was closed, and deletes only what it downloaded', async () => {
     const { kit, make, ask } = await setUp(), first = make(), at = path.join(kit.get.folder, 'model.gguf')
     kit.net.cutAfter = 60_000

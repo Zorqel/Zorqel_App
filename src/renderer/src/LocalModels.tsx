@@ -44,7 +44,12 @@ function Offer() {
     return () => { old = true }
   }, [folder, reuse])
   if (!offer) return error ? <ErrorText text={error} /> : <p className="hint" role="status">Checking this PC…</p>
-  const pick = () => void run(async () => { const f = await call('strata.pick', { reuse }); if (f) setFolders((x) => ({ ...x, [reuse ? 'reuse' : 'get']: f })) })
+  const pick = () => void run(async () => {
+    const p = await call('strata.pick', { reuse })
+    if (!p) return
+    setFolders((x) => ({ ...x, [p.reuse ? 'reuse' : 'get']: p.folder }))
+    setReuse(p.reuse)
+  })
   const fits = offer.level === 'well' || offer.level === 'slow'
   return (
     <section className="card" aria-label={offer.model.name}>
@@ -55,7 +60,8 @@ function Offer() {
           <label className="check"><input type="radio" name="files" checked={!reuse} onChange={() => setReuse(false)} /> Download them</label>
           <label className="check"><input type="radio" name="files" checked={reuse} onChange={() => setReuse(true)} /> Use files that I already have</label>
           <div className="row"><span className="mono">{reuse && !folder ? 'No folder chosen yet' : offer.folder}</span><button type="button" disabled={busy} onClick={pick}>{reuse ? 'Choose the folder' : 'Choose another place'}</button></div>
-          {reuse && <p className="hint">It must be exactly the same version of the model. Zorqel checks the files, and only reads them.</p>}
+          {reuse && folder && <p role="status"><strong>The model is already here.</strong> It does not have to be downloaded.</p>}
+          {reuse && <p className="hint">It must be exactly the same version of the model. Zorqel checks the files, and only reads them. The window for choosing a folder shows no files, so it can look empty.</p>}
         </fieldset>
         <ul className="parts">
           <Part part={offer.model} use="The model itself." />
