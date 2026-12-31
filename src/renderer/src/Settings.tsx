@@ -2,34 +2,36 @@ import { useEffect, useState } from 'react'
 import { BRAIN_DEFAULTS } from '../../shared/brain'
 import { isExposed, isLocalAddress } from '../../shared/network'
 import { PROVIDERS } from '../../shared/providers'
-import type { BrainSettings, Connection, HiddenReason, McpPreset, McpServer, Model, ProviderType, Settings as SettingsType, TestResult, Tri } from '../../shared/types'
+import { BUILT_IN, type BrainSettings, type Connection, type HiddenReason, type McpPreset, type McpServer, type Model, type ProviderType, type Settings as SettingsType, type SettingsTab, type TestResult, type Tri } from '../../shared/types'
 import { call, formatCount } from './api'
+import { LocalModels } from './LocalModels'
 import { UpdateSettings } from './Update'
 import { SetupDialog } from './ModelSetup'
 import { SetupTab } from './Setup'
 import { Confirm, Dialog, ErrorText, useAction } from './ui'
 
-interface Props { connections: Connection[]; models: Model[]; servers: McpServer[]; settings: SettingsType; onSettings: (s: SettingsType) => void; reload: () => Promise<void>; onClose: () => void; tab?: 'Connections' | 'Tools' }
-const TABS = ['Connections', 'Tools', 'Brain', 'Sandbox', 'General'] as const
+interface Props { connections: Connection[]; models: Model[]; servers: McpServer[]; settings: SettingsType; onSettings: (s: SettingsType) => void; reload: () => Promise<void>; onClose: () => void; tab?: SettingsTab }
+const TABS: SettingsTab[] = ['Connections', 'Local models', 'Tools', 'Brain', 'Sandbox', 'General']
+const tabId = (t: SettingsTab) => `tab-${t.replace(' ', '-')}`
 
 export function Settings(props: Props) {
-  const [tab, setTab] = useState<(typeof TABS)[number]>(props.tab ?? 'Connections')
+  const [tab, setTab] = useState<SettingsTab>(props.tab ?? 'Connections')
   return (
     <main className="settings">
       <header className="top"><h1>Settings</h1><button type="button" onClick={props.onClose}>Back to chat</button></header>
       <div className="tabs" role="tablist" aria-label="Settings sections">
         {TABS.map((t, i) => (
-          <button key={t} role="tab" id={`tab-${t}`} aria-selected={tab === t} aria-controls="settings-panel" tabIndex={tab === t ? 0 : -1} onClick={() => setTab(t)}
+          <button key={t} role="tab" id={tabId(t)} aria-selected={tab === t} aria-controls="settings-panel" tabIndex={tab === t ? 0 : -1} onClick={() => setTab(t)}
             onKeyDown={(e) => {
               const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
               if (!step) return
               const next = TABS[(i + step + TABS.length) % TABS.length]!
-              setTab(next); document.getElementById(`tab-${next}`)?.focus()
+              setTab(next); document.getElementById(tabId(next))?.focus()
             }}>{t}</button>
         ))}
       </div>
-      <div id="settings-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="panel">
-        {tab === 'Connections' ? <Connections {...props} /> : tab === 'Tools' ? <Tools servers={props.servers} /> : tab === 'Brain' ? <BrainTab {...props} /> : tab === 'Sandbox' ? <SetupTab /> : <General {...props} />}
+      <div id="settings-panel" role="tabpanel" aria-labelledby={tabId(tab)} className="panel">
+        {tab === 'Connections' ? <Connections {...props} /> : tab === 'Local models' ? <LocalModels /> : tab === 'Tools' ? <Tools servers={props.servers} /> : tab === 'Brain' ? <BrainTab {...props} /> : tab === 'Sandbox' ? <SetupTab /> : <General {...props} />}
       </div>
     </main>
   )
@@ -42,7 +44,7 @@ function Connections({ connections, models, reload }: Props) {
   return (
     <>
       <div className="intro"><p>Connect a model on your own hardware or a cloud provider. Keys are encrypted with your Windows account and never shown again.</p><button type="button" className="primary" onClick={() => setEditing('new')}>Add connection</button></div>
-      {connections.length === 0 && <p className="empty">No connections yet.</p>}
+      {connections.length === 0 && <p className="empty">No connections yet. Zorqel can also run a model itself: see "Local models".</p>}
       {connections.map((c) => <ConnectionCard key={c.id} connection={c} models={models.filter((m) => m.connectionId === c.id)} reload={reload} onEdit={() => setEditing(c)} />)}
       {editing && <ConnectionDialog connection={editing === 'new' ? null : editing} reload={reload} onClose={() => setEditing(null)} />}
     </>
@@ -111,18 +113,18 @@ function ConnectionCard({ connection, models, reload, onEdit }: { connection: Co
   const [removing, setRemoving] = useState(false)
   const { busy, error, run } = useAction()
   const [all, setAll] = useState(false)
-  const hidden = models.filter((m) => m.hidden).length
+  const hidden = models.filter((m) => m.hidden).length, builtIn = connection.id === BUILT_IN
   const shown = models.filter((m) => (all || !m.hidden) && `${m.name} ${m.modelId}`.toLowerCase().includes(filter.toLowerCase()))
   return (
     <section className="card" aria-label={connection.name}>
       <header>
-        <div><h2>{connection.name}</h2><p className="hint mono">{connection.baseUrl}</p></div>
-        <div className="row">
+        <div><h2>{connection.name}</h2>{builtIn ? <p className="hint">It runs on this PC. Start, stop or delete it under "Local models".</p> : <p className="hint mono">{connection.baseUrl}</p>}</div>
+        {!builtIn && <div className="row">
           <button type="button" disabled={busy} onClick={() => void run(async () => setResult(await call('connections.test', connection.id)))}>Test</button>
           <button type="button" disabled={busy} onClick={() => void run(async () => { setResult(await call('connections.refreshModels', connection.id)); await reload() })}>Refresh models</button>
           <button type="button" onClick={onEdit}>Edit</button>
           <button type="button" className="danger" onClick={() => setRemoving(true)}>Remove</button>
-        </div>
+        </div>}
       </header>
       {isExposed(connection) && <p className="warn">Not encrypted: this server is not on this PC and uses http. If you reach it through a VPN, confirm that under Edit.</p>}
       {busy && <p className="hint" role="status">Contacting the server…</p>}
@@ -145,9 +147,9 @@ function ConnectionCard({ connection, models, reload, onEdit }: { connection: Co
         </div>
       )}
       {shown.length > 200 && <p className="hint">Showing the first 200. Use the filter to find others.</p>}
-      <form className="row" onSubmit={(e) => { e.preventDefault(); void run(async () => { await call('models.add', { connectionId: connection.id, modelId: adding }); setAdding(''); await reload() }) }}>
+      {!builtIn && <form className="row" onSubmit={(e) => { e.preventDefault(); void run(async () => { await call('models.add', { connectionId: connection.id, modelId: adding }); setAdding(''); await reload() }) }}>
         <input aria-label={`Add a model to ${connection.name} by name`} placeholder="Add a model by name" value={adding} onChange={(e) => setAdding(e.target.value)} spellCheck={false} /><button disabled={!adding.trim()}>Add</button>
-      </form>
+      </form>}
       {tuning && <SetupDialog model={tuning} connection={connection} reload={reload} onClose={() => setTuning(null)} />}
       {open && <ModelDialog model={open} reload={reload} onClose={() => setOpen(null)} />}
       {removing && <Confirm title="Remove connection" text={`Remove "${connection.name}", its saved key and its model list? Your chats are kept.`} action="Remove" onClose={() => setRemoving(false)} onYes={() => void run(async () => { await call('connections.remove', connection.id); await reload() })} />}

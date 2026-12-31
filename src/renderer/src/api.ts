@@ -11,7 +11,7 @@ export async function call<C extends Channel>(channel: C, ...payload: Payload<C>
   return reply.value
 }
 
-export const formatSize = (n: number): string => (n < 1024 ? `${n} B` : n < 1_048_576 ? `${Math.round(n / 1024)} KB` : `${(n / 1_048_576).toFixed(1)} MB`)
+export const formatSize = (n: number): string => (n < 1024 ? `${n} B` : n < 1_048_576 ? `${Math.round(n / 1024)} KB` : n < 1_073_741_824 ? `${(n / 1_048_576).toFixed(1)} MB` : `${(n / 1_073_741_824).toFixed(1)} GB`)
 export const formatCost = (n: number): string => (n === 0 ? '$0' : n < 0.0001 ? '<$0.0001' : `$${n < 0.01 ? n.toFixed(4) : n.toFixed(2)}`)
 export const formatCount = (n: number): string => n.toLocaleString('en-US')
 export const formatTime = (ms: number): string => {

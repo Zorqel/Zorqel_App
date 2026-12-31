@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { AppEvent, ApprovalRequest, Chat, Connection, McpServer, Message, Model, Project, SearchHit, Settings as SettingsType, Speed } from '../../shared/types'
+import type { AppEvent, ApprovalRequest, Chat, Connection, McpServer, Message, Model, Project, SearchHit, Settings as SettingsType, SettingsTab, Speed } from '../../shared/types'
 import { call } from './api'
 import { UpdateNotice } from './Update'
 import { BrainList, BrainView, useBrain } from './Brain'
 import { ProgressView } from './Learning'
 import { ChatView } from './Chat'
+import { LocalNotice } from './LocalModels'
 import { Markdown } from './markdown'
 import { ProjectDialog } from './Project'
 import { Settings } from './Settings'
@@ -34,7 +35,7 @@ export function App() {
   const [renaming, setRenaming] = useState<Chat | null>(null)
   const [deleting, setDeleting] = useState<Chat | null>(null)
   const [preview, setPreview] = useState<PreviewState | null>(null)
-  const [settingsTab, setSettingsTab] = useState<'Connections' | 'Tools'>('Connections')
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('Connections')
   const [speeds, setSpeeds] = useState<Record<string, Speed | null>>({})
   const [notice, setNotice] = useState<string | null>(null)
   const brain = useBrain(setNotice)
@@ -87,7 +88,7 @@ export function App() {
     return () => { off(); cancelAnimationFrame(frame) }
   }, [reloadChats, reloadMessages, reloadModels])
 
-  const openSettings = useCallback((tab: 'Connections' | 'Tools' = 'Connections') => { setSettingsTab(tab); setView('settings') }, [])
+  const openSettings = useCallback((tab: SettingsTab = 'Connections') => { setSettingsTab(tab); setView('settings') }, [])
   const open = useCallback((id: string | null) => {
     current.current = id
     setChatId(id); setSession((n) => n + 1); setMessages([]); setView('chat'); setArea('chat'); setPreview(null); setMenu(null)
@@ -182,6 +183,7 @@ export function App() {
             {group('Older', rest.filter((c) => c.updatedAt < day - 6 * 864e5))}
           </>}
         </div></>}
+        {view !== 'settings' && <LocalNotice onOpen={() => openSettings('Local models')} />}
         <UpdateNotice />
         <button type="button" className="ghost settings-link" aria-current={view === 'settings' ? 'page' : undefined} onClick={() => openSettings()}><Icon name="gear" /> Settings</button>
       </nav>

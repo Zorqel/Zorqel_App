@@ -1,0 +1,125 @@
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { expect, test } from '@playwright/test'
+import { CARD, strataKit } from '../strata-kit'
+import { actions, launch, type Running } from './launch'
+
+// Settings, Local models: with a stand-in for the engine, which behaves as mode.json says.
+test.describe.configure({ mode: 'serial' })
+// A short name, because the engine's paths are long.
+const dir = mkdtempSync(path.join(tmpdir(), 'zl-')), file = path.join(dir, 'model.gguf')
+let kit: Awaited<ReturnType<typeof strataKit>>, app: Running
+const { say, shot, finished, replies } = actions(() => app, () => '')
+const card = () => app.page.getByRole('tabpanel').getByRole('region')
+const button = (name: string) => card().getByRole('button', { name, exact: true })
+const state = () => app.page.evaluate(async () => (await (window as any).zorqel.invoke('strata.get')).value)
+const openPage = async () => { await app.page.getByRole('button', { name: 'Settings', exact: true }).click(); await app.page.getByRole('tab', { name: 'Local models' }).click() }
+
+test.beforeAll(async () => {
+  kit = await strataKit(['1.0.0'])
+  const standIn = path.join(kit.dir, 'stand-in.json')
+  writeFileSync(standIn, JSON.stringify({ releases: kit.releases, model: kit.options.model, models: kit.get.folder, hardware: CARD, python: process.execPath, pause: 10, startMs: 20_000, minuteMs: 100 }))
+  process.env.ZORQEL_TEST_STRATA = standIn
+  app = await launch(dir)
+})
+test.afterAll(async () => { await app?.close(); delete process.env.ZORQEL_TEST_STRATA; await kit?.close(); rmSync(kit.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) })
+
+test('shows before the installation whether the model runs, what is downloaded and where it goes', async () => {
+  await openPage()
+  await expect(card()).toContainText('Runs well')
+  await expect(card()).toContainText('195 KB')
+  await expect(card()).toContainText('Licence: none')
+  await expect(card()).toContainText(kit.get.folder)
+  await expect(card()).toContainText('GitHub')
+  await shot('local-offer')
+  // The user's own files: nothing can start before a folder was chosen.
+  await card().getByLabel('Use files that I already have').click()
+  await expect(card()).toContainText('No folder chosen yet')
+  await expect(card()).toContainText('Nothing to download')
+  await expect(button('Install')).toBeDisabled()
+  await card().getByLabel('Download them').click()
+  await expect(button('Install')).toBeEnabled()
+})
+
+test('pauses the download, and goes on after a restart', async () => {
+  kit.net.slow = true
+  await button('Install').click()
+  await expect(card().getByRole('status')).toContainText('Downloading the model')
+  await button('Pause').click()
+  await expect(card()).toContainText('The installation is paused')
+  await shot('local-paused')
+  await app.close()
+  app = await launch(dir)
+  await openPage()
+  await expect(card()).toContainText('The installation is paused')
+  kit.net.slow = false
+  await button('Continue').click()
+  await expect(card()).toContainText('Ready', { timeout: 30_000 })
+  await expect(card()).toContainText('Zorqel')
+})
+
+test('unloads by itself, and loads again with a message', async () => {
+  const { page } = app
+  await card().getByLabel(/Take it out of memory after/).selectOption('5')
+  await expect(card()).toContainText('Not loaded', { timeout: 15_000 })
+  await shot('local-installed')
+  await page.getByRole('button', { name: 'Back to chat' }).click()
+  await say('Hello')
+  await expect(replies().last()).toContainText('Hello from 1.0.0', { timeout: 20_000 })
+  await finished()
+})
+
+test('Connections says where the built-in model is set up, and offers nothing that does not fit', async () => {
+  const { page } = app
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const built = page.getByRole('region', { name: 'Built-in model' })
+  await expect(built).toContainText('Local models')
+  await expect(built.getByRole('button', { name: 'Remove' })).toHaveCount(0)
+  await expect(built.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0)
+  await expect(built).not.toContainText('127.0.0.1')
+})
+
+test('stops, starts, restarts, and says why it does not start', async () => {
+  await app.page.getByRole('tab', { name: 'Local models' }).click()
+  await card().getByLabel(/Take it out of memory after/).selectOption('0')
+  if ((await state()).phase === 'asleep') await button('Load now').click()
+  await expect(button('Restart')).toBeVisible({ timeout: 15_000 })
+  await button('Restart').click()
+  await expect(button('Restart')).toBeEnabled({ timeout: 15_000 })
+  await button('Stop').click()
+  await expect(card()).toContainText('does not load until you start it')
+  kit.mode({ broken: '1.0.0' })
+  await button('Start').click()
+  await expect(card().getByRole('alert')).toContainText('cannot load', { timeout: 15_000 })
+  await shot('local-failed')
+  kit.mode()
+  await button('Start').click()
+  await expect(button('Restart')).toBeVisible({ timeout: 15_000 })
+})
+
+test('deletes the engine and the files it downloaded, after asking', async () => {
+  const model = path.join(kit.get.folder, path.basename(file)), dialog = app.page.getByRole('dialog')
+  expect(existsSync(model)).toBe(true)
+  await button('Delete').click()
+  await expect(dialog.getByLabel(/Also delete the model files/)).toBeChecked()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  expect(existsSync(model)).toBe(true)
+  await button('Delete').click()
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(button('Install')).toBeVisible({ timeout: 15_000 })
+  expect([existsSync(model), existsSync(path.join(dir, 's', '1.0.0'))]).toEqual([false, false])
+  expect(app.errors).toEqual([])
+})
+
+test('uses files that are already there, and never deletes them', async () => {
+  // The folder dialog belongs to Windows, so the choice is handed over here.
+  await app.page.evaluate((folder) => (window as any).zorqel.invoke('strata.install', { folder, reuse: true }), kit.files)
+  await expect(card()).toContainText('You. Zorqel only reads them.', { timeout: 30_000 })
+  await expect(button('Restart')).toBeVisible({ timeout: 15_000 })
+  await button('Delete').click()
+  await expect(app.page.getByRole('dialog')).toContainText('Your own model files stay')
+  await app.page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(button('Install')).toBeVisible({ timeout: 15_000 })
+  expect(existsSync(path.join(kit.files, 'model.gguf'))).toBe(true)
+})
