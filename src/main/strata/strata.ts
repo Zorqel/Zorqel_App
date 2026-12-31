@@ -559,6 +559,8 @@ export class Strata {
         throw signal.aborted ? new Error('Stopped.') : e
       }
       this.installing = false
+      // Before the settings are saved, so the page never shows them as loaded while the old engine still ends.
+      if (on) this.set('starting', 'Loading the model')
       this.write({ settings, levels: { ...this.saved.levels, [current]: 0 } })
       this.missed = []
       if (!on) { this.set('stopped'); return }

@@ -261,3 +261,13 @@ it('names the part for pictures of the real model with a fixed revision and a ch
   expect(MODEL.pictures!.url).toMatch(/^https:\/\/huggingface\.co\/unsloth\/[^/]+\/resolve\/[0-9a-f]{40}\//)
   expect(MODEL.pictures!.sha256).toMatch(/^[0-9a-f]{64}$/)
 })
+
+it('does not say "ready" with new settings before the model is loaded with them', async () => {
+  const { s, kit } = await setUp(), seen: string[] = []
+  const timer = setInterval(() => { const { phase, settings } = s.state(); if (settings.context === 65_536) seen.push(phase) }, 1)
+  const before = kit.starts().length
+  await s.configure({ context: 65_536 })
+  clearInterval(timer)
+  expect(seen.slice(0, seen.lastIndexOf('starting') + 1).filter((p) => p !== 'starting'), 'the page must not offer Delete in between').toEqual([])
+  expect([seen.includes('starting'), s.state().phase, kit.starts().length]).toEqual([true, 'ready', before + 1])
+})
