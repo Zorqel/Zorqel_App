@@ -625,3 +625,20 @@ Built without a page, so nothing of it is visible yet. The page and the download
 **On the real card,** without administrator rights, in a test copy started through the page: checking the user's 32 GB took 43 s, and both full checksums were right. Downloading the engine (926 MB) took 82 s, preparing the model 165 s, and the first load 38 s, so 5.6 minutes in all. Stop and Start worked. It unloaded after the idle time, and a new message got its answer after 35 s, with the loading. While loaded, about 12 GB of memory were free, and the card had 14.3 GB in use, against 0.7 GB before and after. The user's model files were not changed. One run each, so these are hints.
 
 **From the real Hugging Face:** 123 MB, paused, Zorqel closed and opened, 63 MB more, then deleted. The whole model was not downloaded, because that is 32 GB.
+
+## D44. Strata, step 4: sharing the model (2026-12-31)
+
+- **A small server of Zorqel's own.** The engine stays on 127.0.0.1. Other devices can ask for the list with the one model, for its limits, and for a chat. Everything else gets "not shared", also with the right key.
+- **Each chat request is built anew** from the parts that a chat needs. Unknown parts are left out. Tools are only descriptions that the other device runs itself. Pictures must be inside the request, because an address would make this PC load it.
+- **It listens on one address,** the one of the chosen network, never on all. Addresses that the internet can reach are not offered. When the address changes, it moves along and says so. When the network is gone, it waits.
+- **The key** has 256 random bits, is stored encrypted, and is only shown when the user asks. It is checked before anything else is read. Each wrong key makes the next answer slower, up to 5 seconds. A new key ends running answers too.
+- **Limits:** four requests at a time, because the engine answers one after the other. The others are told to try again. 32 MB for each request.
+- **The user's own Stop counts.** A request from another device loads a model that unloaded itself, but not one that the user stopped.
+- **The port** is 8484. If another program uses it, the page says so and offers another one. It does not change by itself, because the other devices have it saved.
+- **The tray** only has an icon while sharing is on. Then closing the window hides it, and Windows shows a message. "Quit" ends everything, after the usual question when a Brain task runs.
+- **Start with Windows** is only in the installed app. A copy with a data folder of its own does not offer it, because Windows would start it with the normal folder. It starts without a window only while sharing is on. The uninstaller removes it.
+- **Not encrypted at home.** The page says so before sharing is turned on. A certificate of our own would only add warnings that people learn to click away, so Tailscale is the recommended way, as the specification says.
+- **Tailscale was not tried.** Its network is found by its name. The owner decided not to install it for this step.
+- **The read-only monitor** for other devices comes with step 5.
+
+**On the real card,** without administrator rights, on one PC: a second Zorqel read the context of 131,072 tokens, got its answer and made a tool call. The first sign of an answer came after 0.17 s through sharing and 0.04 s directly. With three requests at once, one of which was cancelled after 3 s, the other two were done 0.6 to 0.7 s later. Two runs each, so these are hints.

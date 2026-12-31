@@ -32,6 +32,7 @@ An update that changes the database first makes a copy next to it (`zorqel.db.be
 | A command installs packages, and you allow it | The names of the packages | The site of that package system, such as npm or PyPI |
 | You let Zorqel get Python, Node.js or Git | A download request | python.org, nodejs.org or GitHub |
 | You open the set-up of a local model | Your key and the prompt you type there, to count its tokens | Your own server |
+| You share the model on this PC, and another device of yours uses it | The answers to that device. Its messages reach this PC, and Zorqel does not store them. The home network does not encrypt this, Tailscale does | The devices that have your key |
 | You press Test or Refresh models | Your key | That provider |
 | Once a day, unless you turn it off, and when you press **Look for updates** | A request for the newest version of Zorqel. GitHub sees your internet address, as every web site does. Not which version you have, and nothing about you | GitHub |
 | You press Download for an update | A download request | GitHub |
@@ -39,7 +40,7 @@ An update that changes the database first makes a copy next to it (`zorqel.db.be
 | A model uses a tool | What the tool needs, such as a search text | Depends on the tool. Zorqel names web services before you turn them on |
 | You turn on a tool for the first time | A download request | npm, PyPI or the tool's own source |
 
-With a local model, no web tools and nothing from the internet in your tasks, only the daily look for updates and the events in the next section leave your network.
+With a local model, no sharing, no web tools and nothing from the internet in your tasks, only the daily look for updates and the events in the next section leave your network.
 
 ## The sandbox and Microsoft
 

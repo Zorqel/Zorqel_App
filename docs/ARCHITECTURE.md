@@ -36,6 +36,7 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 | `served.ts` | What a local server says about itself |
 | `providers/` | Anthropic, and one adapter for all OpenAI-compatible services |
 | `gateway.ts` | The single exit for model calls. Adds the user's settings and prompt for the model |
+| `share.ts` | The only server that other devices can reach, off by default. Shares the built-in model |
 | `chats.ts` | Chat |
 | `mcp.ts`, `presets.ts` | Tool servers and the ready-made list |
 
@@ -75,6 +76,8 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 **Programs run in the sandbox.** `sandbox/sandbox.ts` builds the rules for each command, and `sandbox/helper.mjs` starts it with Microsoft's MXC in a process of its own with limits. `gate.ts` is the only way to allowed web sites. `trial.ts` tries out finished work: `relay.ts` and `site.ts` reach the program or its website without a network, `sandbox/Stage.cs` takes pictures and sends keys, `sandbox/Desk.cs` puts every program on a desktop of its own, and `sandbox/Guard.cs` hides what goes back to the normal one and keeps the test silent. `tryouts.ts` keeps the results, `downloads.ts` gets files from the internet. Keys, models and the engine stay outside. See D30 to D38.
 
 **The built-in engine stays in its place.** Strata runs in its own process, with a folder of its own as its user folder and nothing of the user's environment. Its list of packages must have the tested checksum and the right signature. It listens on 127.0.0.1 with a key that is new for each start and is only in memory. Zorqel ends only the process it started, and the engine ends itself when Zorqel is gone. A model call loads it when it unloaded itself, but not when the user stopped it. See D41 to D43.
+
+**Other devices reach only the model.** `share.ts` listens on the one network that the user chose. It checks the key before it reads anything else, knows three requests (list, limits, chat), and builds each chat request anew from allowed parts. The request then takes the normal way through the gateway. See D44.
 
 **The two models never talk.** `rescue.ts` writes the report from records, holds the 300 words, and composes the message. `brain.ts` pauses the main model after its running step, starts a new conversation, and watches the failing command. Only that command, or a verified result, marks a problem as solved.
 
