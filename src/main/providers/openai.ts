@@ -99,7 +99,7 @@ export const openaiAdapter: Adapter = {
           throw new ModelError('bad_response', 'The server sent data Zorqel could not read. The part that arrived is kept.', redact(data, route.apiKey))
         }
         if (steer && !steered && typeof part.id === 'string' && part.id) { steered = true; steer(() => endThinking(route, part.id, fetch)) }
-        if (part.error) throw httpError(Number(part.error.code) || 500, JSON.stringify(part), undefined, route.apiKey)
+        if (part.error) throw httpError(Number(part.error.code) || 500, JSON.stringify(part), undefined, route.apiKey, route.own)
         if (part.usage) {
           const cached = part.usage.prompt_tokens_details?.cached_tokens ?? part.usage.prompt_cache_hit_tokens ?? 0
           usage = {

@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { readdirSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -119,6 +120,34 @@ describe('sharing', () => {
     expect(again.state().phase).toBe('stopped')
   })
 
+  it('gives a sign of life while the model loads, so a tunnel does not give up, and still says what went wrong', async () => {
+    const s = await setUp({}, { aliveMs: 50 })
+    await s.strata.dispose()
+    const again = new Strata(s.kit.root, fetch, { ...s.kit.options, releases: s.kit.releases })
+    open.push(() => again.dispose())
+    connectStrata(again, s.app.connections, s.app.gateway)
+    s.kit.mode({ loads: 1500 })
+    const other = makeApp(); open.push(() => other.close())
+    const ref = await other.connect(`${s.base}/v1`, 'fake-qwen', 'custom', s.key), began = Date.now(), r = await s.chat()
+    expect(Date.now() - began, 'the answer begins before the model is loaded').toBeLessThan(1000)
+    const text = await r.text()
+    expect(text.startsWith(': waiting')).toBe(true)
+    expect(text.slice(text.indexOf('data:')), 'nothing gets in between the parts of an answer').not.toContain('waiting')
+    expect(text).toContain('Hello from 1.0.0')
+    // A whole answer in one piece cannot have this.
+    const whole = await s.chat({ stream: false })
+    expect([whole.headers.get('content-type'), (await whole.text()).includes('waiting')]).toEqual(['application/json', false])
+    // It fails after the first sign of life.
+    await again.dispose()
+    const broken = new Strata(s.kit.root, fetch, { ...s.kit.options, releases: s.kit.releases, startMs: 400 })
+    open.push(() => broken.dispose())
+    connectStrata(broken, s.app.connections, s.app.gateway)
+    s.kit.mode({ loads: 3000 })
+    const said = await (async () => { for await (const _ of other.gateway.stream({ modelRef: ref, system: '', turns: [{ role: 'user', text: 'Hi', images: [] }], tools: [] }, AbortSignal.timeout(15_000))) { /* No answer comes. */ } return '' })().catch((e) => `${e.message} ${e.detail}`)
+    expect(said).toMatch(/could not answer|not running/)
+    expect(said, 'it is the own server, not a provider').not.toContain('provider')
+  }, 30_000)
+
   it('ends the work of the model when the device goes away', async () => {
     const s = await setUp({ slow: 5000 }), stop = new AbortController(), r = await s.chat({}, s.key, stop.signal)
     expect(s.share.state().devices[0]!.active).toBe(1)
@@ -187,6 +216,19 @@ describe('sharing', () => {
     await s.share.turnOff()
     expect(s.awake).toEqual([false, true, false])
   })
+
+  it('passes the check that is run from another device, which never shows the key', async () => {
+    const s = await setUp(), check = async (key: string) => {
+      const child = spawn(process.execPath, ['scripts/share-check.mjs', `${s.base}/v1`], { stdio: ['pipe', 'pipe', 'pipe'] })
+      let out = ''
+      for (const from of [child.stdout, child.stderr]) from.on('data', (d) => { out += d })
+      child.stdin.end(`${key}\n`)
+      return { code: await new Promise((r) => child.once('close', r)), out }
+    }
+    const good = await check(s.key)
+    expect([good.code, good.out.includes('All checks are right.'), good.out.includes('WRONG'), good.out.includes(s.key)], good.out).toEqual([0, true, false, false])
+    expect((await check('not-the-key')).out).toContain('does not accept this key')
+  }, 60_000)
 
   it('writes the key nowhere in plain text', async () => {
     const s = await setUp()

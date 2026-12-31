@@ -28,6 +28,8 @@ export interface ShareOptions {
   watchMs?: number
   /** The first wait after a wrong key. */
   slowMs?: number
+  /** How often a device that waits for the first word hears that the connection still works. */
+  aliveMs?: number
 }
 
 /** The networks of this PC that other devices of the user may be in. An address that is reachable from the internet is never offered. */
@@ -214,27 +216,34 @@ export class Share {
     this.seen(from, 1)
     const stop = new AbortController()
     res.on('close', () => stop.abort())
-    let done = () => {}
+    let done = () => {}, alive: NodeJS.Timeout | undefined, begun = false
+    const head = () => { if (!res.headersSent) res.writeHead(200, { 'content-type': streaming ? 'text/event-stream' : 'application/json', 'cache-control': 'no-store, no-transform', 'x-content-type-options': 'nosniff' }) }
+    // After a sign of life the status is already sent, so the error goes the way of an answer.
+    const fail = (status: number, message: string) => { if (res.headersSent) res.end(`data: ${JSON.stringify({ error: { message, code: status } })}\n\n`); else refuse(status, message) }
+    let streaming = false
     try {
       const chunks: Buffer[] = []
       let size = 0
       for await (const c of req) { if ((size += c.length) > MAX_BODY) return refuse(413, 'The request is too large.'); chunks.push(c) }
       let body: Record<string, unknown>
       try { body = allowed(JSON.parse(Buffer.concat(chunks).toString('utf8'))) } catch (e) { return refuse(400, e instanceof Refused ? e.message : 'The request could not be read.') }
+      streaming = body.stream === true
+      // Loading the model and reading a long text take minutes, and a tunnel in between gives up when it hears nothing for about 2.
+      if (streaming) alive = setInterval(() => { head(); res.write(': waiting\n\n') }, this.options.aliveMs ?? 15_000)
       const answer = await this.gateway.pass(model.id, body, stop.signal)
       done = answer.done
       const { response } = answer
       if (!response.ok || !response.body) {
         const said = await response.text().catch(() => '')
         // What was wrong with the request helps the other device. Anything else could tell about this PC.
-        return refuse([400, 413, 422, 429].includes(response.status) ? response.status : 502, [400, 413, 422].includes(response.status) ? reason(said) : 'The model could not answer.')
+        return fail([400, 413, 422, 429].includes(response.status) ? response.status : 502, [400, 413, 422].includes(response.status) ? reason(said) : 'The model could not answer.')
       }
-      res.writeHead(200, { 'content-type': body.stream ? 'text/event-stream' : 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' })
-      await pipeline(Readable.fromWeb(response.body as never), res)
+      head()
+      await pipeline(Readable.fromWeb(response.body as never), async function* (source: AsyncIterable<Buffer>) { for await (const c of source) { clearInterval(alive); begun = true; yield c } }, res)
     } catch (e) {
-      if (stop.signal.aborted || res.headersSent) { res.destroy(); return }
-      refuse(e instanceof ModelError && e.code === 'offline' ? 503 : 502, e instanceof ModelError && e.code === 'offline' ? 'The model is not running on that PC.' : 'The model could not answer.')
-    } finally { done(); this.active--; this.seen(from, -1) }
+      if (stop.signal.aborted || begun) { res.destroy(); return }
+      fail(e instanceof ModelError && e.code === 'offline' ? 503 : 502, e instanceof ModelError && e.code === 'offline' ? 'The model is not running on that PC.' : 'The model could not answer.')
+    } finally { clearInterval(alive); done(); this.active--; this.seen(from, -1) }
   }
 
   /** Each wrong key makes the next answer slower. False: too many are waiting already. The right key never waits. */

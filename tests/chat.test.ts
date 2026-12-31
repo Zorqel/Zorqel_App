@@ -77,7 +77,7 @@ describe('errors', () => {
   it.each([
     ['RATE', 'rate_limit', /7 seconds/, ''], ['BALANCE', 'billing', /no credit/, ''], ['TOOLONG', 'context', /too long/, ''], ['CRASH', 'server', /problem right now/, ''],
     ['NOTSTREAM', 'bad_response', /format/, ''], ['DROP', 'dropped', /connection was lost/, 'half an ans'], ['EARLYEND', 'dropped', /connection was lost/, 'half'],
-    ['BROKEN', 'bad_response', /could not read/, 'ok so far'], ['MIDERROR', 'rate_limit', /limiting/, 'start']
+    ['BROKEN', 'bad_response', /could not read/, 'ok so far'], ['MIDERROR', 'rate_limit', /Your server is busy/, 'start']
   ])('%s is explained and partial text is kept', async (ask, code, message, text) => {
     const m = await app.say(newChat(), await local(), ask)
     expect(m).toMatchObject({ status: 'error', text, error: { code } })
