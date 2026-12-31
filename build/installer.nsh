@@ -22,6 +22,9 @@
 !macroend
 
 !macro removeZorqelData
+  ; Zorqel is gone, so Windows must not try to start it.
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Zorqel"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "Zorqel"
   ; Packages and temporary files that Zorqel made for its tests. They are of no use without Zorqel.
   RMDir /r "${ZORQEL_DATA}\data\sandbox"
   ; Left by version 0.1.0, which could also turn on Windows Sandbox.
