@@ -4,6 +4,7 @@ import { statfs } from 'node:fs/promises'
 import { cpus, totalmem } from 'node:os'
 import path from 'node:path'
 import type { Level } from '../../shared/types'
+import type { Engine, ModelOffer } from './catalog'
 
 export interface Card { name: string; vendor: 'amd' | 'nvidia' | 'other'; memory: number; driver: string }
 export interface Processor { name: string; /** Null when Windows did not say. */ avx2: boolean | null }
@@ -62,9 +63,9 @@ export function cardWorks(text: string): boolean | null {
 export const amount = (bytes: number): string => `${Math.round(bytes / GB)} GB`
 
 /** Which package of the engine a card needs. The lists come from Strata's signed list of packages for 0.2.47. */
-function packageFor(card: Card): { backend: string; variant: string } | string {
+function packageFor(card: Card, engine: Engine): { backend: string; variant: string } | string {
   if (/basic display/i.test(card.name)) return 'Windows runs the graphics card with its own basic driver. Install the driver from the maker of the card, and look here again.'
-  if (card.vendor === 'amd') return /\bRX (6[6-9]|7[4-9]|90)\d\d/i.test(card.name) ? { backend: 'hip', variant: '' } : `Strata has no engine for ${card.name}.`
+  if (card.vendor === 'amd') return /\bRX (6[6-9]|7[4-9]|90)\d\d/i.test(card.name) ? { backend: 'hip', variant: engine !== 'inkling2' ? '' : /\bRX 6/i.test(card.name) ? 'rdna2' : /\bRX 7/i.test(card.name) ? 'rdna3' : 'rx9070' } : `Strata has no engine for ${card.name}.`
   if (card.vendor !== 'nvidia') return `Zorqel cannot use Strata with ${card.name} yet.`
   const driver = nvidiaDriver(card.driver)
   if (/\b(RTX|GTX 16)/i.test(card.name) && driver >= 580.65) return { backend: 'cuda', variant: 'cuda13' }
@@ -72,8 +73,6 @@ function packageFor(card: Card): { backend: string; variant: string } | string {
   return `Strata has no engine for ${card.name}.`
 }
 
-/** The only card that Zorqel's step 1 ran on. Everything else says "Not tested". */
-const TESTED = /\bRX 7800 XT\b/i
 /** The AMD driver of step 1. Strata names no oldest one for AMD, so an older one is only a warning. */
 const AMD_TESTED = '32.0.32031.5009'
 /** Compares versions such as 32.0.32031.5009 number by number. */
@@ -90,18 +89,29 @@ function noteFor(card: Card, processor: Processor): string | null {
 }
 
 /**
- * Says how the model will run. `model` is the size of its files. The disk is checked apart from this, because the model can go to another drive.
- * Only 16 GB of graphics memory with 32 GB of memory was measured. The other limits are careful estimates.
+ * Says how a version of a model will run. The disk is checked apart from this, because the model can go to another drive.
+ * An estimate from the sizes. Only the cards in `ran` were really used with it.
  */
-export function judge(h: Hardware, model: number): Verdict {
-  const cards = [...h.cards].sort((a, b) => b.memory - a.memory), fits = cards.map((card) => ({ card, use: packageFor(card) }))
+export function judge(h: Hardware, m: Pick<ModelOffer, 'files' | 'engine' | 'ran' | 'fit'>): Verdict {
+  const cards = [...h.cards].sort((a, b) => b.memory - a.memory), fits = cards.map((card) => ({ card, use: packageFor(card, m.engine) }))
   const best = fits.find((f) => typeof f.use !== 'string')
   if (!best) return { level: 'unsupported', tested: false, reason: fits.length ? String(fits[0]!.use) : 'Windows reports no graphics card.', note: null, card: cards[0] ?? null, use: null }
   if (h.processor.avx2 === false) return { level: 'unsupported', tested: false, reason: `The processor is too old (${h.processor.name}). The engine needs one with AVX2. Intel Core has it since about 2013, and AMD Ryzen always.`, note: null, card: best.card, use: null }
-  const { card } = best, note = noteFor(card, h.processor), use = best.use as { backend: string; variant: string }, has = `${card.name} with ${amount(card.memory)}, and ${amount(h.memory)} of memory`
+  const { card } = best, note = noteFor(card, h.processor), use = best.use as { backend: string; variant: string }, has = `This PC has ${card.name} with ${amount(card.memory)}, and ${amount(h.memory)} of memory.`
   // Windows keeps a part of the memory for itself, so 32 GB show as a little less.
-  const tested = TESTED.test(card.name) && h.memory > 30 * GB, say = (level: Level, reason: string): Verdict => ({ level, tested, reason, note, card, use })
-  if (card.memory < 7 * GB || h.memory + card.memory < model + 8 * GB) return say('too_big', `This PC has ${has}. That is not enough for this model.`)
-  if (card.memory < 15 * GB || h.memory < 30 * GB) return say('slow', `This PC has ${has}. The model fits, but much of it stays outside of the graphics card.`)
-  return say('well', `This PC has ${has}.`)
+  const tested = h.memory > 30 * GB && m.ran.some((name) => new RegExp(`\\b${name}\\b`, 'i').test(card.name)), say = (level: Level, why = ''): Verdict => ({ level, tested, reason: why ? `${has} ${why}` : has, note, card, use })
+  const size = m.files.reduce((n, f) => n + f.size, 0), all = h.memory + card.memory
+  // Room on the card for the conversation, the extra parts, and Windows.
+  if (size + (m.fit === 'all' ? 4 : 3) * GB <= card.memory) return say('well', 'It fits on the graphics card as a whole.')
+  if (card.memory < 7 * GB || all < size + 8 * GB || (m.fit === 'copy' && h.memory < size + 8 * GB)) return say('too_big', 'That is not enough for this version.')
+  if (m.fit === 'all') return say('slow', 'It does not fit on the graphics card as a whole.')
+  if (card.memory < 15 * GB || h.memory < 30 * GB) return say('slow', 'It fits, but much of it stays outside of the graphics card.')
+  if (all < size + 12 * GB || (m.fit === 'copy' && h.memory < size + 10 * GB)) return say('slow', 'It just fits, and little memory is left for other programs.')
+  return say('well')
+}
+
+/** The version to recommend: one that ran on such a card, then the largest that runs well, then the smallest that runs at all. Larger versions are more exact. */
+export function recommend<T extends { level: Level; tested: boolean; bytes: number }>(versions: T[]): T | null {
+  const well = versions.filter((v) => v.level === 'well'), large = (a: T, b: T) => b.bytes - a.bytes
+  return well.filter((v) => v.tested).sort(large)[0] ?? well.sort(large)[0] ?? versions.filter((v) => v.level === 'slow').sort((a, b) => a.bytes - b.bytes)[0] ?? null
 }

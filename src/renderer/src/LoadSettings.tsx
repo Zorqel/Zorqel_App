@@ -16,11 +16,14 @@ export function LoadPart({ state }: { state: StrataState }) {
   useEffect(() => { setForm(JSON.parse(saved)) }, [saved])
   const { can } = state, working = busy || ['installing', 'starting', 'stopping'].includes(state.phase), changed = !sameLoad(form, state.settings), stopped = state.phase === 'stopped'
   const set = (key: LoadKey, value: unknown) => setForm((f) => ({ ...f, [key]: value }) as LoadSettings)
-  const fits = (f: LoadField) => (f.group !== 'Drafting' && f.key !== 'drafting' ? true : can.drafting > 0) && (f.group !== 'Pictures' && f.key !== 'pictures' ? true : !!can.pictures)
+  const ahead = can.engine === 'q4_lite' || can.engine === 'strata'
+  // Some engines only know drafting on or off.
+  const shape = (f: LoadField): LoadField => (f.key === 'drafting' ? { ...f, hint: ahead ? f.hint : 'A small extra model guesses the next tokens, and the model checks them.', choices: ahead ? f.choices! : [[0, 'Off'], [2, 'On']] } : f)
+  const fits = (f: LoadField) => can.fields.includes(f.key) && (f.group !== 'Drafting' && f.key !== 'drafting' ? true : can.drafting > 0) && (f.group !== 'Pictures' && f.key !== 'pictures' ? true : !!can.pictures)
   const save = (s: LoadSettings) => void run(async () => { checkLoad(s); await call('strata.settings', s as unknown as Record<string, string | number | boolean | null>) })
-  const wantsPictures = form.pictures !== 'off', perToken = can.perToken?.[form.memory ?? 'int8'], context = form.context ?? can.context
-  const standard: Partial<Record<LoadKey, string>> = { context: can.context.toLocaleString('en-US'), drafting: `${can.drafting} ahead`, pictures: 'the graphics card', memory: 'normal', answers: 'one' }
-  const field = (f: LoadField) => <Field key={f.key} field={f} value={form[f.key]} standard={standard[f.key]} onChange={(v) => set(f.key, v)} />
+  const wantsPictures = form.pictures !== 'off', perToken = can.perToken?.[form.memory ?? (can.engine === 'q4_lite' ? 'int8' : 'fp16')], context = form.context ?? can.context
+  const standard: Partial<Record<LoadKey, string>> = { context: can.context.toLocaleString('en-US'), drafting: ahead ? `${can.drafting} ahead` : can.engine === 'inkling2' ? 'when it is faster' : 'on', pictures: can.engine === 'glimmer' ? 'the engine decides' : 'the graphics card', memory: 'normal', answers: 'one' }
+  const field = (f: LoadField) => <Field key={f.key} field={shape(f)} value={form[f.key]} standard={standard[f.key]} onChange={(v) => set(f.key, v)} />
   return (
     <section className="card" aria-label="Load settings">
       <header><div><h2>Load settings</h2><p className="hint">How the model is loaded on this PC. "Recommended" fits most people.</p></div></header>

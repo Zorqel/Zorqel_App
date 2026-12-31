@@ -1,4 +1,4 @@
-import type { LoadSettings, Measured } from './load'
+import type { LoadKey, LoadSettings, Measured } from './load'
 import type { ModelSetup } from './setup'
 
 export const PROVIDER_TYPES = ['anthropic', 'openai', 'gemini', 'deepseek', 'mistral', 'openrouter', 'custom'] as const
@@ -51,7 +51,8 @@ export interface Model {
   setup: ModelSetup
 }
 /** other_use: not for conversations. old: replaced or being switched off. duplicate: the same model under another name. */
-export type HiddenReason = 'other_use' | 'old' | 'duplicate'
+/** unused: another built-in model is in use now. */
+export type HiddenReason = 'other_use' | 'old' | 'duplicate' | 'unused'
 
 export interface AttachmentInfo {
   id: string
@@ -163,7 +164,13 @@ export interface TestResult { ok: boolean; message: string; modelCount?: number;
 export type StrataPhase = 'none' | 'paused' | 'installing' | 'stopped' | 'asleep' | 'starting' | 'ready' | 'stopping' | 'failed'
 /** The model that Zorqel runs itself. */
 export interface StrataState {
-  phase: StrataPhase; /** Of the model. */ name: string; version: string | null
+  phase: StrataPhase
+  /** What this is about: the model in use, or the one that is being installed. */
+  id: string; name: string; build: string
+  /** Of the engine this model runs with. null: the model is not installed yet. */
+  version: string | null
+  /** The model in use, all that are installed, and one whose installation is not done. */
+  chosen: string | null; installed: string[]; pending: string | null
   /** The version to go back to. */
   previous: string | null
   /** A tested version that is newer than the installed one. */
@@ -182,7 +189,7 @@ export interface StrataState {
   /** Measured on this PC, the newest first. */
   speeds: Measured[]
   /** What this model offers. drafting: recommended tokens ahead, 0 when it has none. pictures.size: bytes to download first. */
-  can: { drafting: number; pictures: { size: number } | null; context: number; perToken: Record<string, number> | null }
+  can: { drafting: number; pictures: { size: number } | null; context: number; perToken: Record<string, number> | null; /** Its settings. */ fields: LoadKey[]; engine: string }
   /** Where the model's files are, and whether Zorqel downloaded them. */
   folder: string | null; own: boolean
   /** Unloads after so many minutes without use. 0: never. */
@@ -202,6 +209,13 @@ export interface Monitor {
 }
 export type Level = 'well' | 'slow' | 'too_big' | 'unsupported'
 export interface StrataPart { name: string; by: string; licence: string; page: string; /** Bytes that are still to be downloaded. null: not known for this PC. */ size: number | null }
+/** One version of a model, in the two menus. */
+export interface StrataChoice {
+  id: string; family: string; name: string; build: string; about: string; /** The model's files. */ bytes: number
+  /** An estimate for this PC. tested: somebody ran exactly this with Zorqel on such a card. */
+  level: Level; tested: boolean; reason: string; recommended: boolean
+  installed: boolean; /** Its installation is not done. */ begun: boolean
+}
 /** Everything the user sees before the installation. */
 export interface StrataOffer {
   level: Level
@@ -212,9 +226,10 @@ export interface StrataOffer {
   note: string | null
   /** Why it cannot be installed there: the disk is too full, or the path too long. */
   problem: string | null
+  id: string
   model: StrataPart; engine: StrataPart
-  /** Lets the model see. null: this model cannot. */
-  pictures: StrataPart | null
+  /** Beside the model: for pictures and for drafting. */
+  parts: StrataPart[]
   /** Where the model goes. */
   folder: string
   /** Where the engine goes, and the bytes it needs there. */

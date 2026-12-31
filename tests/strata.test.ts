@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { servedContext } from '../src/main/served'
 import { connectStrata, tightRoom } from '../src/main/strata/connect'
 import { download } from '../src/main/strata/download'
+import { MODELS } from '../src/main/strata/catalog'
 import { judge, nvidiaDriver, cardWorks, older, readAvx2, readCards, readHardware } from '../src/main/strata/hardware'
 import { readFeed } from '../src/main/strata/release'
 import { profile, Strata, type StrataOptions } from '../src/main/strata/strata'
@@ -136,7 +137,7 @@ describe('installing', () => {
     kit.mode()
     kit.asked.length = 0
     await s.install(kit.mine)
-    expect(kit.asked.map((a) => a.url), 'the packages were kept for the next try').toEqual(['/1.0.0/strata-feed.json', '/1.0.0/strata-feed.json.sig'])
+    expect(kit.asked.map((a) => a.url), 'the unpacked engine was kept for the next try').toEqual([])
   })
 })
 
@@ -212,7 +213,7 @@ describe('the model files', () => {
     for (const d of [snapshot, path.join(hub, 'blobs'), empty]) mkdirSync(d, { recursive: true })
     writeFileSync(path.join(snapshot, 'model.gguf'), readFileSync(path.join(kit.files, 'model.gguf')))
     for (const picked of [snapshot, path.join(hub, 'snapshots'), hub, path.join(hub, 'blobs')]) for (const reuse of [true, false]) expect(s.choose(picked, reuse), `${picked} ${reuse}`).toEqual({ folder: snapshot, reuse: true })
-    expect(s.choose(empty, false)).toEqual({ folder: path.join(empty, 'Zorqel models'), reuse: false })
+    expect(s.choose(empty, false)).toEqual({ folder: path.join(empty, 'Zorqel models', 'fake'), reuse: false })
     expect(() => s.choose(empty, true)).toThrow('was not found')
     writeFileSync(path.join(snapshot, 'model.gguf'), 'GG')
     expect(() => s.choose(hub, true), 'not complete').toThrow('was not found')
@@ -269,7 +270,7 @@ describe('the model files', () => {
 
   it('shows sizes, places and licences before, and looks at the drive of each part', async () => {
     const { kit, make } = await setUp(), s = make()
-    expect(await s.offer(null, false)).toMatchObject({ level: 'well', tested: true, problem: null, folder: kit.get.folder, home: kit.root, model: { size: 200_000, licence: 'none' }, engine: { size: kit.releases[0]!.sizes.hip } })
+    expect(await s.offer(null, false)).toMatchObject({ level: 'well', tested: true, problem: null, folder: kit.get.folder, home: kit.root, model: { size: 200_000, licence: 'none' }, engine: { size: kit.releases[0]!.control + kit.releases[0]!.sizes.q4_lite!.hip![0] } })
     expect(await s.offer(kit.files, true)).toMatchObject({ folder: kit.files, model: { size: 0 } })
     expect(existsSync(kit.root), 'only looking writes nothing').toBe(false)
     const small = make(['1.0.0'], { free: async () => 1000 })
@@ -415,9 +416,10 @@ describe('versions', () => {
   })
 })
 
+const QWEN = MODELS[0]!
 describe('the PC', () => {
   const card = (name: string, gb: number, driver = '32.0.15.8088') => ({ name, vendor: /RTX|GTX/.test(name) ? 'nvidia' as const : /Arc/.test(name) ? 'other' as const : 'amd' as const, memory: gb * 1024 ** 3, driver })
-  const say = (cards: ReturnType<typeof card>[], memory = 32) => judge({ cards, processor: CARD.processor, memory: memory * 1024 ** 3, free: 1e12 }, 32e9)
+  const say = (cards: ReturnType<typeof card>[], memory = 32) => judge({ cards, processor: CARD.processor, memory: memory * 1024 ** 3, free: 1e12 }, QWEN)
 
   it('reads the cards from Windows', async () => {
     const text = 'HKEY_LOCAL_MACHINE\\SYSTEM\\Class\\{x}\\0000\r\n    DriverDesc    REG_SZ    AMD Radeon RX 7800 XT\r\n    DriverVersion    REG_SZ    32.0.32031.5009\r\n    MatchingDeviceId    REG_SZ    PCI\\VEN_1002&DEV_747E\r\n    HardwareInformation.qwMemorySize    REG_QWORD    0x3ff000000\r\n\r\nHKEY_LOCAL_MACHINE\\SYSTEM\\Class\\{x}\\0000\\UMD\r\n    DriverDesc    REG_SZ    no card\r\n\r\nHKEY_LOCAL_MACHINE\\SYSTEM\\Class\\{x}\\0001\r\n    DriverDesc    REG_SZ    NVIDIA GeForce RTX 3060\r\n    MatchingDeviceId    REG_SZ    PCI\\VEN_10DE&DEV_2503\r\n'
@@ -431,7 +433,7 @@ describe('the PC', () => {
   })
 
   it('judges honestly, and calls only the tested card tested', () => {
-    expect(judge(CARD, 32e9)).toMatchObject({ level: 'well', tested: true, use: { backend: 'hip', variant: '' } })
+    expect(judge(CARD, QWEN)).toMatchObject({ level: 'well', tested: true, use: { backend: 'hip', variant: '' } })
     expect(say([card('AMD Radeon RX 9070 XT', 16)])).toMatchObject({ level: 'well', tested: false })
     expect(say([card('AMD Radeon RX 6600', 8)])).toMatchObject({ level: 'slow', tested: false })
     expect(say([card('AMD Radeon RX 7900 XTX', 24)], 8)).toMatchObject({ level: 'too_big' })
@@ -445,7 +447,7 @@ describe('the PC', () => {
 
   it('checks the processor', () => {
     expect([readAvx2('True True True\r\n'), readAvx2('True True False\r\n'), readAvx2('False False False\r\n'), readAvx2('Add-Type : not allowed'), readAvx2('')]).toEqual([true, false, null, null, null])
-    const having = (avx2: boolean | null) => judge({ ...CARD, processor: { name: 'Xeon E5-2670 v2', avx2 } }, 32e9)
+    const having = (avx2: boolean | null) => judge({ ...CARD, processor: { name: 'Xeon E5-2670 v2', avx2 } }, QWEN)
     expect(having(true).note).toBeNull()
     expect(having(false)).toMatchObject({ level: 'unsupported', use: null, reason: expect.stringMatching(/Xeon E5-2670 v2.*AVX2/) })
     expect(having(null), 'not knowing it does not stop anybody').toMatchObject({ level: 'well', note: expect.stringContaining('AVX2') })

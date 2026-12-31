@@ -68,7 +68,7 @@ async function start(): Promise<void> {
   // The engine's folder has a short name, because Windows limits how long a path is.
   // Only a build for development may use a stand-in for the engine, for its tests.
   const standIn = app.isPackaged || !process.env.ZORQEL_TEST_STRATA ? null : JSON.parse(readFileSync(process.env.ZORQEL_TEST_STRATA, 'utf8'))
-  const strata = new Strata(path.join(large, 's'), fetch, { models: path.join(large, 'models'), busy: () => brain.isRunning(), ...(standIn && { ...standIn, ...(standIn.hardware && { hardware: async () => standIn.hardware }), ...(standIn.python && { python: () => standIn.python }) }) })
+  const strata = new Strata(path.join(large, 's'), fetch, { folder: path.join(large, 'models'), untested: app.commandLine.hasSwitch('untested-models'), busy: () => brain.isRunning(), ...(standIn && { ...standIn, ...(standIn.hardware && { hardware: async () => standIn.hardware }), ...(standIn.python && { python: () => standIn.python }) }) })
   connectStrata(strata, connections, gateway)
   strata.onChange = (state) => emit({ type: 'strata', state })
   const login = { path: process.execPath, args: ['--hidden'] }
@@ -238,18 +238,20 @@ async function start(): Promise<void> {
     'brain.accept': (p) => brain.accept(p),
     'brain.removeTask': (p) => brain.removeTask(p),
     'strata.get': () => strata.state(),
-    'strata.offer': (p) => strata.offer(p.folder, p.reuse),
-    'strata.pick': async ({ reuse }) => {
+    'strata.models': () => strata.choices(),
+    'strata.offer': (p) => strata.offer(p.folder, p.reuse, p.id),
+    'strata.pick': async ({ reuse, id }) => {
       const folder: string | undefined = standIn?.pick ?? (await dialog.showOpenDialog(window!, { title: reuse ? 'Choose the folder with the model files' : 'Choose where the model goes', properties: ['openDirectory'] })).filePaths[0]
-      return folder ? strata.choose(folder, reuse) : null
+      return folder ? strata.choose(folder, reuse, id) : null
     },
     'strata.install': async (p) => {
       free()
       if (p?.reuse && !p.folder) throw new Error('Choose the folder with the model files first.')
-      const place = p && { reuse: p.reuse, folder: p.folder ?? (await strata.offer(null, false)).folder }
+      const place = p && { reuse: p.reuse, folder: p.folder ?? (await strata.offer(null, false, p.id)).folder, ...(p.id && { id: p.id }) }
       // It takes long, so the page follows its state and does not wait.
       void strata.install(place ?? undefined).catch(() => {})
     },
+    'strata.use': (p) => { free(); void strata.switchTo(p).catch(() => {}) },
     'strata.start': () => strata.start(),
     // Pausing the installation disturbs no task.
     'strata.stop': () => { if (strata.state().phase !== 'installing') free(); return strata.stop() },
@@ -259,7 +261,7 @@ async function start(): Promise<void> {
     // Loading and downloading take long, so the page follows the state and does not wait.
     'strata.settings': (p) => { free(); void strata.configure(p).catch(() => {}) },
     'strata.speed': () => { free(); return strata.measure() },
-    'strata.remove': async (p) => { free(); if (share.isOn()) await share.turnOff(); await strata.remove(p) },
+    'strata.remove': async (p) => { free(); if (share.isOn() && strata.state().installed.length < 2) await share.turnOff(); await strata.remove(p) },
     'strata.monitor': () => strata.monitor(),
     'share.get': () => share.state(),
     'share.on': (p) => share.turnOn(p.network),

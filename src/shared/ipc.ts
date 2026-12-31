@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { ServerInfo } from './setup'
 import { PROVIDER_TYPES } from './types'
-import type { AttachmentInfo, BrainProject, Chat, Connection, FileDiff, McpPreset, McpServer, Message, Model, Panel, Progress, Project, ProjectNote, ResetPreview, SandboxStatus, SearchHit, Settings, SetupState, Monitor, ShareState, StartCheck, Step, StrataOffer, StrataState, Task, TestResult, UndoResult, UpdateState } from './types'
+import type { AttachmentInfo, BrainProject, Chat, Connection, FileDiff, McpPreset, McpServer, Message, Model, Panel, Progress, Project, ProjectNote, ResetPreview, SandboxStatus, SearchHit, Settings, SetupState, Monitor, ShareState, StartCheck, Step, StrataChoice, StrataOffer, StrataState, Task, TestResult, UndoResult, UpdateState } from './types'
 
 const id = z.string().min(1).max(100)
 const text = z.string().max(4_000_000)
@@ -22,7 +22,8 @@ const setup = z.object({
 
 /** Every message the interface may send. Anything that does not match is rejected in the main process. */
 /** folder: where the model goes or is. null: Zorqel's own place. reuse: the files are there already and are only read. */
-const place = z.object({ folder: z.string().min(1).max(1000).nullable(), reuse: z.boolean() })
+const modelName = z.string().min(1).max(200)
+const place = z.object({ folder: z.string().min(1).max(1000).nullable(), reuse: z.boolean(), id: modelName.optional() })
 const taskType = z.enum(['fix', 'feature', 'refactor', 'tests', 'docs', 'other'])
 
 const period = z.enum(['today', 'week', 'all'])
@@ -149,10 +150,13 @@ export const schemas = {
   'brain.accept': id,
   'brain.removeTask': id,
   'strata.get': z.void(),
+  'strata.models': z.void(),
   'strata.offer': place,
-  'strata.pick': z.object({ reuse: z.boolean() }),
+  'strata.pick': z.object({ reuse: z.boolean(), id: modelName.optional() }),
   /** null: go on with what was chosen before. */
   'strata.install': place.nullable(),
+  /** Another installed model. */
+  'strata.use': modelName,
   'strata.start': z.void(),
   'strata.stop': z.void(),
   'strata.restart': z.void(),
@@ -162,7 +166,7 @@ export const schemas = {
   'strata.settings': z.record(z.string().max(60), z.union([z.string().max(60), z.number(), z.boolean(), z.null()])),
   'strata.speed': z.void(),
   /** files: also the model, when Zorqel downloaded it. */
-  'strata.remove': z.object({ files: z.boolean() }),
+  'strata.remove': z.object({ files: z.boolean(), id: modelName.optional() }),
   'strata.monitor': z.void(),
   'share.get': z.void(),
   'share.on': z.object({ network: z.string().min(1).max(200) }),
@@ -282,10 +286,12 @@ export interface Results {
   'brain.accept': void
   'brain.removeTask': void
   'strata.get': StrataState
+  'strata.models': StrataChoice[]
   'strata.offer': StrataOffer
   /** reuse: the model is already there. */
   'strata.pick': { folder: string; reuse: boolean } | null
   'strata.install': void
+  'strata.use': void
   'strata.start': void
   'strata.stop': void
   'strata.restart': void

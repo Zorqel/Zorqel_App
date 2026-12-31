@@ -101,7 +101,7 @@ function ConnectionDialog({ connection, reload, onClose }: { connection: Connect
   )
 }
 
-const HIDDEN: Record<HiddenReason | 'user', string> = { other_use: 'not for conversations', old: 'older or being switched off', duplicate: 'same model under another name', user: 'hidden by you' }
+const HIDDEN: Record<HiddenReason | 'user', string> = { other_use: 'not for conversations', old: 'older or being switched off', duplicate: 'same model under another name', unused: 'another built-in model is in use', user: 'hidden by you' }
 const WORD: Record<Tri, string> = { yes: 'yes', no: 'no', unknown: '?' }
 
 function ConnectionCard({ connection, models, reload, onEdit }: { connection: Connection; models: Model[]; reload: () => Promise<void>; onEdit: () => void }) {

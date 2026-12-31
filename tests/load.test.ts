@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { connectStrata } from '../src/main/strata/connect'
 import { less, LEVELS, profile, type Parts } from '../src/main/strata/load'
 import { speedSteps } from '../src/main/strata/speed'
-import { MODEL, Strata, type StrataOptions } from '../src/main/strata/strata'
+import { MODELS } from '../src/main/strata/catalog'
+import { Strata, type StrataOptions } from '../src/main/strata/strata'
 import { checkLoad, chosenLoad, LOAD_FIELDS, RECOMMENDED, sameLoad, type LoadSettings } from '../src/shared/load'
 import { BUILT_IN, type StrataState } from '../src/shared/types'
 import { makeApp, type TestApp } from './setup'
@@ -19,7 +20,7 @@ const PNG = { mime: 'image/png', base64: 'iVBORw0KGgo=' }
 async function setUp(more: StrataOptions = {}, install = true) {
   const kit = await strataKit(['1.0.0']), app: TestApp = makeApp(), seen: StrataState[] = [], all: Strata[] = []
   const make = () => {
-    const s = new Strata(kit.root, fetch, { ...kit.options, model: kit.rich, releases: kit.releases, ...more })
+    const s = new Strata(kit.root, fetch, { ...kit.options, models: [kit.rich], releases: kit.releases, ...more })
     connectStrata(s, app.connections, app.gateway)
     s.onChange = (x) => seen.push(x)
     all.push(s)
@@ -114,7 +115,7 @@ describe('changing them', () => {
   })
   it('sees pictures from the start, and downloads the part for them once', async () => {
     const { kit, s, model, ask, started, make, app } = await setUp({}, false)
-    expect((await s.offer(kit.files, true)).pictures, 'the size is shown before').toMatchObject({ size: kit.rich.pictures!.size })
+    expect((await s.offer(kit.files, true)).parts, 'the size is shown before').toMatchObject([{ size: kit.rich.pictures!.size }])
     await s.install(kit.mine)
     expect(s.state()).toMatchObject({ settings: RECOMMENDED, less: [] })
     expect(started().vision).toMatchObject({ gpu: true })
@@ -229,7 +230,8 @@ describe('changing them', () => {
   it('starts with the recommended ones when the saved ones are damaged', async () => {
     const { kit, s, make } = await setUp(), file = path.join(kit.root, 'state.json')
     await s.dispose()
-    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), settings: { host: '0.0.0.0' }, worked: 5, speeds: [{ settings: { x: 1 } }] }))
+    const saved = JSON.parse(readFileSync(file, 'utf8')), [id] = Object.keys(saved.models)
+    writeFileSync(file, JSON.stringify({ ...saved, models: { [id!]: { ...saved.models[id!], settings: { host: '0.0.0.0' }, worked: 5, speeds: [{ settings: { x: 1 } }] } } }))
     expect(make().state()).toMatchObject({ phase: 'asleep', settings: RECOMMENDED, worked: null, speeds: [] })
   })
 })
@@ -279,8 +281,8 @@ describe('the speed test', () => {
 })
 
 it('names the part for pictures of the real model with a fixed revision and a checksum', () => {
-  expect(MODEL.pictures!.url).toMatch(/^https:\/\/huggingface\.co\/unsloth\/[^/]+\/resolve\/[0-9a-f]{40}\//)
-  expect(MODEL.pictures!.sha256).toMatch(/^[0-9a-f]{64}$/)
+  expect(MODELS[0]!.pictures!.url).toMatch(/^https:\/\/huggingface\.co\/unsloth\/[^/]+\/resolve\/[0-9a-f]{40}\//)
+  expect(MODELS[0]!.pictures!.sha256).toMatch(/^[0-9a-f]{64}$/)
 })
 
 it('does not say "ready" with new settings before the model is loaded with them', async () => {

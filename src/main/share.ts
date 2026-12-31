@@ -4,7 +4,7 @@ import { networkInterfaces } from 'node:os'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { isLocalAddress } from '../shared/network'
-import { BUILT_IN, type Model, type ShareNetwork, type ShareState } from '../shared/types'
+import { type Model, type ShareNetwork, type ShareState } from '../shared/types'
 import type { Connections } from './connections'
 import type { Db } from './db'
 import type { Gateway } from './gateway'
@@ -80,7 +80,7 @@ export class Share {
     }
   }
   private networks(): ShareNetwork[] { return (this.options.networks ?? readNetworks)() }
-  private model(): Model | undefined { return this.connections.models().find((m) => m.connectionId === BUILT_IN) }
+  private model(): Model | undefined { return this.connections.builtInModel() }
   private changed(): void { if (!this.closed) { this.options.awake?.(this.status === 'on' && this.saved.keepAwake); this.onChange(this.state()) } }
   private set(status: ShareState['status'], text = ''): void { this.status = status; this.text = text; this.changed() }
   private write(part: Partial<Saved>): void {

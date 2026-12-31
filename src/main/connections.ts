@@ -26,6 +26,8 @@ export interface BuiltIn {
   use(): () => void
   /** Never loads it. */
   monitor(): Promise<Monitor>
+  /** The name in the list of the one in use. Several can be installed. */
+  modelId(): string | null
 }
 
 export class Connections {
@@ -73,7 +75,8 @@ export class Connections {
   }
 
   /** Lists the built-in model, or takes it out when it was deleted. What the user set for it stays while it is only stopped. */
-  async showBuiltIn(on: boolean): Promise<void> {
+  async showBuiltIn(on: boolean, gone?: string | null): Promise<void> {
+    if (gone) { this.db.run('DELETE FROM models WHERE connection_id = ? AND model_id = ?', BUILT_IN, gone); return }
     if (!on) { this.db.run('DELETE FROM connections WHERE id = ?', BUILT_IN); return }
     // The address is only a stand-in. The real one is new for each start.
     this.db.run('INSERT OR IGNORE INTO connections (id, name, type, base_url, created_at) VALUES (?, ?, ?, ?, ?)', BUILT_IN, 'Built-in model', 'custom', 'http://127.0.0.1:1/v1', Date.now())
@@ -99,7 +102,8 @@ export class Connections {
       this.db.transaction(() => {
         const keep = new Set(found.map((m) => m.modelId))
         for (const m of this.db.all("SELECT id, model_id FROM models WHERE connection_id = ? AND source = 'fetched'", id))
-          if (!keep.has(m.model_id)) this.db.run('DELETE FROM models WHERE id = ?', m.id)
+          // The engine names only the model that is loaded. Others can be installed too.
+          if (!keep.has(m.model_id) && id !== BUILT_IN) this.db.run('DELETE FROM models WHERE id = ?', m.id)
         for (const m of found) {
           const f = findFacts(facts, m.modelId), own = builtInPrice(base_url, m.modelId)
           const listed: [number, number] | null = f && f.priceIn !== null && f.priceOut !== null ? [f.priceIn, f.priceOut] : null
@@ -135,7 +139,8 @@ export class Connections {
     const rows = this.db.all(`${MODEL_SQL} ORDER BY c.created_at, coalesce(m.alias, m.name) COLLATE NOCASE`), lists = new Map<string, Row[]>()
     for (const r of rows) lists.set(r.connection_id, [...(lists.get(r.connection_id) ?? []), r])
     const reasons = new Map([...lists].map(([id, list]) => [id, hiddenReasons(isOwn(list[0]!.c_type, list[0]!.base_url, list[0]!.c_own) ? 'custom' : list[0]!.c_type, list.map((r) => ({ modelId: r.model_id, hint: r.hint, manual: r.source === 'manual' })))]))
-    return rows.map((r) => ({ ...toModel(r), hidden: r.show === null ? reasons.get(r.connection_id)!.get(r.model_id) ?? null : r.show ? null : 'user' }))
+    const inUse = this.builtIn?.modelId()
+    return rows.map((r) => ({ ...toModel(r), hidden: inUse && r.connection_id === BUILT_IN && r.model_id !== inUse ? 'unused' as const : r.show === null ? reasons.get(r.connection_id)!.get(r.model_id) ?? null : r.show ? null : 'user' }))
   }
   /** Earlier chats and tasks show the new name too. The provider still gets the real one. */
   rename({ id, alias }: Payload<'models.rename'>): void {
@@ -146,6 +151,8 @@ export class Connections {
       this.db.run('UPDATE tasks SET model_label = ? WHERE model_ref = ?', name, id)
     })
   }
+  /** The built-in model that is in use. */
+  builtInModel(): Model | undefined { const inUse = this.builtIn?.modelId(), all = this.models().filter((m) => m.connectionId === BUILT_IN); return inUse ? all.find((m) => m.modelId === inUse) : all[0] }
   show(input: Payload<'models.show'>): void { this.db.run('UPDATE models SET show = ? WHERE id = ?', input.show === null ? null : input.show ? 1 : 0, input.id) }
   model(id: string): Model {
     const row = this.db.get(`${MODEL_SQL} WHERE m.id = ?`, id)
@@ -228,7 +235,8 @@ export class Connections {
   /** `call`: a model call follows, so the built-in model loads for it if needed. Only looking never loads it. */
   async route(modelRef: string, call?: AbortSignal): Promise<Route> {
     const model = this.model(modelRef)
-    const c = this.row(model.connectionId)
+    const c = this.row(model.connectionId), inUse = c.id === BUILT_IN ? this.builtIn?.modelId() : null
+    if (inUse && inUse !== model.modelId) throw new ModelError('offline', `${model.name} is not in use now, because only one built-in model can be loaded. Choose another model here, or use this one in Settings, under Models.`)
     const kind = c.id === BUILT_IN ? 'strata' : this.kinds.get(modelRef)
     return { type: c.type, ...(await this.access(c, call)), modelId: model.modelId, maxOutput: model.maxOutput, reasoning: model.reasoning, own: model.own, llama: kind === 'llama', strata: kind === 'strata', timeouts: { ...(c.first_seconds ? { firstMs: c.first_seconds * 1000 } : {}), ...(c.idle_seconds ? { idleMs: c.idle_seconds * 1000 } : {}) } }
   }

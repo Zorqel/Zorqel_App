@@ -20,7 +20,7 @@ const openPage = async () => { await app.page.getByRole('button', { name: 'Setti
 test.beforeAll(async () => {
   kit = await strataKit(['1.0.0'])
   const standIn = path.join(kit.dir, 'stand-in.json')
-  writeFileSync(standIn, JSON.stringify({ releases: kit.releases, model: kit.rich, models: kit.get.folder, hardware: CARD, python: process.execPath, pause: 10, startMs: 20_000, minuteMs: 100, pick: kit.files }))
+  writeFileSync(standIn, JSON.stringify({ releases: kit.releases, models: [kit.rich], folder: kit.options.folder, hardware: CARD, python: process.execPath, pause: 10, startMs: 20_000, minuteMs: 100, pick: kit.files }))
   process.env.ZORQEL_TEST_STRATA = standIn
   app = await launch(dir)
 })
@@ -246,7 +246,7 @@ test('warns about an older AMD driver, and does not offer an installation for a 
   const pcs = [{ ...CARD, cards: [{ ...CARD.cards[0]!, driver: '31.0.21013.1000' }] }, { ...CARD, processor: { name: 'Xeon E5-2670 v2', avx2: false } }]
   for (const [i, hardware] of pcs.entries()) {
     const at = path.join(kit.dir, `pc${i}.json`), fresh = mkdtempSync(path.join(tmpdir(), 'zl-'))
-    writeFileSync(at, JSON.stringify({ releases: kit.releases, model: kit.rich, models: kit.get.folder, hardware, python: process.execPath, pause: 10, startMs: 20_000 }))
+    writeFileSync(at, JSON.stringify({ releases: kit.releases, models: [kit.rich], folder: kit.options.folder, hardware, python: process.execPath, pause: 10, startMs: 20_000 }))
     process.env.ZORQEL_TEST_STRATA = at
     app = await launch(fresh)
     await openPage()

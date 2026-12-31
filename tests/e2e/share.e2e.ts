@@ -23,7 +23,7 @@ const hidden = () => windows('MainWindowHandle') === '0'
 test.beforeAll(async () => {
   kit = await strataKit(['1.0.0'])
   const standIn = path.join(kit.dir, 'stand-in.json')
-  writeFileSync(standIn, JSON.stringify({ releases: kit.releases, model: kit.options.model, models: kit.get.folder, hardware: CARD, python: process.execPath, pause: 10, startMs: 20_000, networks: [{ id: 'Ethernet', address: '127.0.0.1', encrypted: false }] }))
+  writeFileSync(standIn, JSON.stringify({ releases: kit.releases, models: kit.options.models, folder: kit.options.folder, hardware: CARD, python: process.execPath, pause: 10, startMs: 20_000, networks: [{ id: 'Ethernet', address: '127.0.0.1', encrypted: false }] }))
   process.env.ZORQEL_TEST_STRATA = standIn
   app = await launch(dir)
 })

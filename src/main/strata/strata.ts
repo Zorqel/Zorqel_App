@@ -1,82 +1,72 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer, type AddressInfo } from 'node:net'
 import { freemem } from 'node:os'
 import path from 'node:path'
-import { checkLoad, RECOMMENDED, sameLoad, type LoadSettings, type Measured } from '../../shared/load'
-import type { Monitor, StrataOffer, StrataPhase, StrataState } from '../../shared/types'
+import { checkLoad, RECOMMENDED, sameLoad, type LoadKey, type LoadSettings, type Measured } from '../../shared/load'
+import type { Monitor, StrataChoice, StrataOffer, StrataPhase, StrataState } from '../../shared/types'
 import type { FetchLike } from '../providers/common'
+import { FIRST, MODELS, type FileOffer, type ModelOffer } from './catalog'
 import { download, hashOf } from './download'
-import { amount, cardWorks, freeSpace, judge, readHardware, type Card, type Hardware, type Verdict } from './hardware'
-import { less, LEVELS, profile, type Parts, type Profile } from './load'
+import { amount, cardWorks, freeSpace, judge, readHardware, recommend, type Card, type Hardware, type Verdict } from './hardware'
+import { less, levelsOf, profile, type Parts, type Profile } from './load'
 import { NOTHING, readTelemetry } from './monitor'
-import { pickPackages, readFeed, RELEASES, type Release } from './release'
+import { pickPackages, placeOf, readFeed, RELEASES, type Release } from './release'
 import { speedSteps, type SpeedStep } from './speed'
 
 export { profile } from './load'
 
-export interface ModelOffer {
-  name: string; by: string; licence: string; page: string; from: string; family: string; build: string; context: number
-  files: { name: string; size: number; sha256: string }[]
-  /** The part that reads pictures. */
-  pictures?: { name: string; url: string; size: number; sha256: string }
-  /** A draft layer is inside the first file, and so many tokens ahead are the best on the tested card. */
-  drafts?: number
-  /** Bytes that one token of a conversation takes, for each way to keep it. */
-  perToken?: Record<string, number>
-}
-/** The one model of the first version. The addresses name a fixed revision, and the checksums are Hugging Face's own for it. */
-export const MODEL: ModelOffer = {
-  name: 'Qwen4 35B A3B', by: 'Qwen, made smaller by Unsloth', licence: 'Apache 2.0', page: 'https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF',
-  from: 'https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-IQ4_XS/',
-  family: 'qwen4-35b-a3b', build: 'UD-IQ4_XS', context: 131_072,
-  files: [
-    { name: 'Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf', size: 20_516_282_464, sha256: '9ac1d6d207656af457571f7acd06896f0af1a71c40cd14ea1c99d2c1d2bd1832' },
-    { name: 'Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf', size: 11_520_258_240, sha256: '419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4' }
-  ],
-  pictures: { name: 'mmproj-BF16.gguf', url: 'https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/mmproj-BF16.gguf', size: 902_822_144, sha256: 'db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e' },
-  drafts: 3,
-  perToken: { fp16: 20_480, int8: 10_560, k8v4: 8160, q4_0: 5760 }
-}
-
 /** Where the model's files are. */
 interface Place { folder: string; /** Zorqel downloaded them. Others are only read, and never deleted. */ own: boolean }
-interface Saved {
-  current: string | null; previous: string | null; levels: Record<string, number>; model: Place | null
-  /** An installation began and is not done. */
-  pending: boolean
-  /** Loads by itself when it is needed. The user's own Stop ends that. */
-  on: boolean
-  idleMinutes: number
-  /** Files with the right checksum, by size and time, so 30 GB are not read again each time. */
-  checked: Record<string, string>
+/** What belongs to one model. */
+interface One {
+  place: Place | null; levels: Record<string, number>
+  /** The name it has in the engine, and so in Zorqel's list of models. */
+  modelId: string | null
   settings: LoadSettings
   /** The last ones it loaded with. */
   worked: LoadSettings | null
   speeds: Measured[]
 }
+interface Saved {
+  current: string | null; previous: string | null
+  /** The one that is used. */
+  chosen: string | null
+  /** Its installation began and is not done. */
+  pending: string | null
+  models: Record<string, One>
+  /** Loads by itself when it is needed. The user's own Stop ends that. */
+  on: boolean
+  idleMinutes: number
+  /** Files with the right checksum, by size and time, so 30 GB are not read again each time. */
+  checked: Record<string, string>
+}
+const FRESH: One = { place: null, levels: {}, modelId: null, settings: RECOMMENDED, worked: null, speeds: [] }
 
 const NO_MEMORY = /out of memory|OutOfMemory|bad_alloc|not enough (free )?(vram|ram|memory)|cannot allocate|memory allocation failed|paging file/i
 /** Windows allows 259 letters in a path, and the longest one inside of the engine's folder has 198. */
 const LONGEST = 60
-/** Packages, unpacked engine and prepared data, with some room. */
-const ENGINE_NEEDS = 4 * 1024 ** 3
+/** For what Strata prepares and for its logs. */
+const PREPARED = 1024 ** 3
 const OWN_FOLDER = 'Zorqel models'
 const stampOf = (file: string): string => { const s = statSync(file); return `${s.size}-${s.mtimeMs}` }
 const BUSY = 'The built-in model is busy. Wait until this step is done, or stop it.'
 const system = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32')
 
 export interface StrataOptions {
-  releases?: Release[]; model?: ModelOffer; hardware?: () => Promise<Hardware>
+  releases?: Release[]; models?: ModelOffer[]
+  /** Also offers models that never ran on a real card with Zorqel, to try them. */
+  untested?: boolean
+  hardware?: () => Promise<Hardware>
   /** The program that runs Strata's files. It brings its own Python. */
   python?: (program: string) => string
   /** Asks the engine's own program which graphics cards it can use. */
   look?: (file: string) => Promise<string>
   /** How long a start may take. */
   startMs?: number; pause?: number
-  /** Where the model goes when the user chooses nothing. */
-  models?: string
+  /** Where models go when the user chooses nothing. */
+  folder?: string
   /** Something works with the model, also when it does not answer right now. */
   busy?: () => boolean
   free?: (folder: string) => Promise<number>
@@ -94,7 +84,10 @@ export class Strata {
   prove: () => Promise<void> = async () => {}
   /** After each start, before it counts as ready. The context may be smaller than the last time. */
   onStarted: () => Promise<void> = async () => {}
-  onRemoved: () => Promise<void> = async () => {}
+  /** modelId: the name of a deleted model in the list. Without it nothing is left. */
+  onRemoved: (modelId?: string | null) => Promise<void> = async () => {}
+  /** Another model is in use now. */
+  onSwitched: () => Promise<void> = async () => {}
   /** One answer for the speed test. Goes through the gateway too. */
   speak: (step: SpeedStep, signal: AbortSignal) => Promise<void> = async () => {}
   private phase: StrataPhase
@@ -120,27 +113,40 @@ export class Strata {
   private timer: NodeJS.Timeout
   private closed = false
   private releases: Release[]
-  private model: ModelOffer
+  private known: ModelOffer[]
+  /** The one that is being installed. Until that is done, another one can stay in use. */
+  private next: ModelOffer | null = null
+  /** What the engine that runs now, or ran last, was started with. */
+  private running: string | null = null
 
   constructor(private root: string, private fetch: FetchLike, private options: StrataOptions = {}) {
     this.releases = options.releases ?? RELEASES
-    this.model = options.model ?? MODEL
+    this.known = options.models ?? MODELS
     this.saved = this.read()
     this.phase = this.rest()
     this.timer = setInterval(() => this.look(), Math.min(15_000, options.minuteMs ?? 15_000))
     this.timer.unref()
   }
 
+  /** The model that things are about: the one being installed, or the one in use. */
+  private get model(): ModelOffer { return this.next ?? this.byId(this.saved.chosen ?? this.saved.pending) ?? this.known[0]! }
+  private byId(id: string | null | undefined): ModelOffer | undefined { return this.known.find((m) => m.id === id) }
+  private get one(): One { return this.saved.models[this.model.id] ?? FRESH }
+  private note(part: Partial<One>, id = this.model.id): void { this.write({ models: { ...this.saved.models, [id]: { ...(this.saved.models[id] ?? FRESH), ...part } } }) }
+  /** The name in the list of models of the one in use. */
+  modelId(): string | null { return this.saved.models[this.running ?? this.saved.chosen ?? '']?.modelId ?? null }
   /** Where the model answers now. The key is new for each start, and only in memory. */
   address(): { baseUrl: string; apiKey: string } | null { return this.live }
   state(): StrataState {
-    const { current, previous, model, levels, idleMinutes } = this.saved, newest = this.releases[0]!.version, ms = Date.now() - this.pace.at, got = this.done - this.pace.done
+    const { current, previous, idleMinutes, chosen } = this.saved, { place, levels, settings, worked, speeds } = this.one, m = this.model
+    const newest = this.releases[0]!.version, ms = Date.now() - this.pace.at, got = this.done - this.pace.done
     return {
-      phase: this.phase, name: this.model.name, version: current, previous, newer: current && current !== newest && previous !== newest ? newest : null, text: this.text, done: this.done, total: this.total,
+      phase: this.phase, id: m.id, name: m.name, build: m.build, chosen, version: this.next && !this.has(this.next) ? null : chosen && current,
+      previous: this.has(this.byId(chosen), previous) ? previous : null, newer: current && current !== newest && previous !== newest ? newest : null, pending: this.saved.pending, text: this.text, done: this.done, total: this.total,
       left: this.total && ms > 3000 && got > 0 ? Math.round(((this.total - this.done) * ms) / got / 1000) : null,
-      lowered: !!current && !!levels[current], less: this.missed, folder: model?.folder ?? null, own: !!model?.own, idleMinutes,
-      settings: this.saved.settings, worked: this.saved.worked, speeds: this.saved.speeds,
-      can: { drafting: this.model.drafts ?? 0, pictures: this.model.pictures ? { size: this.pictureFile() ? 0 : this.model.pictures.size } : null, context: this.model.context, perToken: this.model.perToken ?? null }
+      lowered: !!current && !!levels[current], less: this.missed, folder: place?.folder ?? null, own: !!place?.own, idleMinutes, installed: this.known.filter((x) => this.has(x)).map((x) => x.id),
+      settings, worked, speeds,
+      can: { drafting: m.drafts ?? 0, pictures: m.pictures ? { size: this.pictureFile() ? 0 : m.pictures.size } : null, context: m.context, perToken: m.perToken ?? null, fields: m.fields, engine: m.engine }
     }
   }
   /** It was loaded with the part for pictures. */
@@ -157,11 +163,28 @@ export class Strata {
   /** What it is while nothing runs. */
   private rest(): StrataPhase { return this.saved.current ? (this.saved.on ? 'asleep' : 'stopped') : this.saved.pending ? 'paused' : 'none' }
   private folder(version: string): string { return path.join(this.root, version) }
-  private installed(version: string | null | undefined): version is string { return !!version && this.releases.some((r) => r.version === version) && existsSync(path.join(this.folder(version), 'ready.json')) }
+  private listed(version: string | null | undefined): version is string { return !!version && this.releases.some((r) => r.version === version) }
+  /** Strata prepared this model with this version of the engine. */
+  private readyFile(m: ModelOffer, version: string): string { return path.join(this.folder(version), 'ready', `${m.id.replace(/[^\w.-]+/g, '_')}.json`) }
+  private has(m: ModelOffer | undefined, version = this.saved.current): boolean { return !!m && this.listed(version) && existsSync(this.readyFile(m, version)) }
+  private installed(version: string | null | undefined): version is string { return this.listed(version) && this.known.some((m) => this.has(m, version)) }
   private read(): Saved {
-    let s: Partial<Saved> = {}
+    let s: any = {}
     try { s = JSON.parse(readFileSync(path.join(this.root, 'state.json'), 'utf8')) } catch { /* Nothing is installed. */ }
-    return { current: this.installed(s.current) ? s.current : null, previous: this.installed(s.previous) ? s.previous : null, levels: s.levels ?? {}, model: s.model ?? null, pending: !!s.pending, on: s.on ?? true, idleMinutes: s.idleMinutes ?? 15, checked: s.checked ?? {}, settings: known(s.settings) ?? RECOMMENDED, worked: known(s.worked), speeds: (Array.isArray(s.speeds) ? s.speeds : []).flatMap((x) => { const settings = known(x.settings); return settings ? [{ ...x, settings }] : [] }) }
+    // Before there were several models, everything was about the first one.
+    if (s && !s.models && (s.current || s.pending || s.model)) {
+      for (const { version } of this.releases) {
+        const old = path.join(this.folder(version), 'ready.json'), now = this.readyFile(FIRST, version)
+        if (existsSync(old)) try { mkdirSync(path.dirname(now), { recursive: true }); renameSync(old, now); writeFileSync(path.join(this.folder(version), 'engines.json'), JSON.stringify(['q4_lite'])) } catch { /* It is installed again then. */ }
+      }
+      s = { ...s, chosen: s.current ? FIRST.id : null, pending: s.pending ? FIRST.id : null, models: { [FIRST.id]: { place: s.model ?? null, levels: {}, modelId: null, settings: s.settings, worked: s.worked, speeds: s.speeds } } }
+    }
+    const models = Object.fromEntries(this.known.flatMap((m) => {
+      const o = s?.models?.[m.id]
+      return o ? [[m.id, { place: o.place ?? null, levels: o.levels ?? {}, modelId: o.modelId ?? null, settings: known(o.settings) ?? RECOMMENDED, worked: known(o.worked), speeds: (Array.isArray(o.speeds) ? o.speeds : []).flatMap((x: Measured) => { const settings = known(x.settings); return settings ? [{ ...x, settings }] : [] }) } satisfies One]] : []
+    }))
+    const current = this.installed(s.current) ? s.current as string : null, chosen = current && this.has(this.byId(s.chosen), current) ? s.chosen as string : current ? this.known.find((m) => this.has(m, current))?.id ?? null : null
+    return { current, previous: this.installed(s.previous) ? s.previous : null, chosen, pending: this.byId(s.pending) ? s.pending : null, models, on: s.on ?? true, idleMinutes: s.idleMinutes ?? 15, checked: s.checked ?? {} }
   }
   private write(part: Partial<Saved>): void {
     Object.assign(this.saved, part)
@@ -174,36 +197,57 @@ export class Strata {
   // ---- before the installation ----
 
   /** Looks at this PC. Nothing is changed. */
-  async check(): Promise<Verdict> { return judge(await this.pc(), this.size()) }
+  async check(m = this.model): Promise<Verdict> { return judge(await this.pc(), m) }
   private pc(): Promise<Hardware> { return (this.options.hardware ?? (() => readHardware(this.root)))() }
-  private size(): number { return this.model.files.reduce((n, f) => n + f.size, 0) }
+  private size(m = this.model): number { return m.files.reduce((n, f) => n + f.size, 0) }
+  /** Every model and version that can be chosen, with an estimate for this PC. */
+  async choices(): Promise<StrataChoice[]> {
+    const pc = await this.pc(), list = this.known.filter((m) => m.ran.length || this.options.untested || this.has(m) || this.saved.pending === m.id).map((m) => {
+      const { level, tested, reason } = judge(pc, m)
+      return { id: m.id, family: m.family, name: m.name, build: m.build, about: m.about, bytes: this.size(m), level, tested, reason, recommended: false, installed: this.has(m), begun: this.saved.pending === m.id }
+    })
+    for (const family of new Set(list.map((c) => c.family))) { const best = recommend(list.filter((c) => c.family === family)); if (best) best.recommended = true }
+    return list
+  }
   /** What is still to be downloaded into a folder. */
-  private missing(folder: string): number {
-    return this.model.files.reduce((n, f) => {
+  private missing(folder: string, m = this.model): number {
+    return m.files.reduce((n, f) => {
       const at = path.join(folder, f.name), have = [at, `${at}.part`].find((p) => existsSync(p))
       return n + Math.max(0, f.size - (have ? statSync(have).size : 0))
     }, 0)
   }
-  /** Bytes for the part for pictures that are still to be downloaded. */
-  private morePictures(folder: string): number { const p = this.model.pictures; return p && this.saved.settings.pictures !== 'off' && !this.pictureFile(folder) ? p.size : 0 }
+  /** The parts beside the model that the settings want: for pictures, and for guessing ahead. */
+  private extras(m = this.model): FileOffer[] { const { settings } = this.saved.models[m.id] ?? FRESH; return [...(m.pictures && settings.pictures !== 'off' ? [m.pictures] : []), ...(m.drafter && settings.drafting !== 0 ? [m.drafter] : [])] }
+  /** Bytes for these parts that are still to be downloaded. */
+  private moreParts(folder: string, m = this.model): number { return this.extras(m).reduce((n, f) => n + (this.partFile(f, folder) ? 0 : f.size), 0) }
+  /** The engines that are unpacked for a version. */
+  private engines(version: string): string[] { try { return JSON.parse(readFileSync(path.join(this.folder(version), 'engines.json'), 'utf8')) } catch { return [] } }
+  /** Bytes to download for the engine, and those it needs on the disk while it is unpacked. */
+  private engineBytes(m: ModelOffer, use: { backend: string; variant: string } | null): { load: number | null; needs: number } {
+    const release = this.releases[0]!, control = existsSync(path.join(this.folder(release.version), 'program', 'strata.py')) ? 0 : release.control
+    if (this.engines(release.version).includes(m.engine)) return { load: control, needs: control * 5 + PREPARED }
+    const size = use && release.sizes[m.engine]?.[use.variant || use.backend]
+    // The package, its copy to ask the graphics card, and the unpacked engine.
+    return size ? { load: control + size[0], needs: control * 5 + size[0] + 2 * size[1] + PREPARED } : { load: null, needs: 4 * PREPARED }
+  }
   /** Why it does not fit there, or null. The model may go to another drive than the engine. */
-  private async problem(place: Place, onEngineDrive: number): Promise<string | null> {
+  private async problem(place: Place, onEngineDrive: number, m: ModelOffer, use: { backend: string; variant: string } | null): Promise<string | null> {
     if (path.join(this.folder(this.releases[0]!.version), 'c').length > LONGEST) return `Zorqel's folder ${this.root} has a name that is too long for the engine. Windows allows only a certain length.`
-    const drive = (p: string) => path.parse(path.resolve(p)).root, model = (place.own ? this.missing(place.folder) : 0) + (place.own ? this.morePictures(place.folder) : 0), engine = this.installed(this.releases[0]!.version) ? 0 : ENGINE_NEEDS
-    const same = drive(place.folder).toLowerCase() === drive(this.root).toLowerCase(), needs = [{ at: this.root, bytes: engine + (same ? model : 0) + (place.own ? 0 : this.morePictures(place.folder)), free: onEngineDrive }]
+    const drive = (p: string) => path.parse(path.resolve(p)).root, parts = this.moreParts(place.folder, m), model = place.own ? this.missing(place.folder, m) + parts : 0, engine = this.engineBytes(m, use).needs
+    const same = drive(place.folder).toLowerCase() === drive(this.root).toLowerCase(), needs = [{ at: this.root, bytes: engine + (same ? model : 0) + (place.own ? 0 : parts), free: onEngineDrive }]
     if (!same && model) needs.push({ at: place.folder, bytes: model, free: await (this.options.free ?? freeSpace)(place.folder).catch(() => 0) })
     const short = needs.find((n) => n.free < n.bytes)
     return short ? `There is not enough space on drive ${drive(short.at)} ${amount(short.bytes)} are needed, and ${amount(short.free)} are free.` : null
   }
-  private complete(folder: string): boolean { return this.model.files.every((f) => { try { return statSync(path.join(folder, f.name)).size === f.size } catch { return false } }) }
+  private complete(folder: string, m: ModelOffer): boolean { return m.files.every((f) => { try { return statSync(path.join(folder, f.name)).size === f.size } catch { return false } }) }
   /** The folder with all files of the model, by name and size: this one, or one a little below it. Only looks. */
-  private locate(folder: string): string | null {
+  private locate(folder: string, m: ModelOffer): string | null {
     // Hugging Face keeps the data in "blobs", and the files with their names next to it in "snapshots".
     let level = [path.basename(folder).toLowerCase() === 'blobs' ? path.dirname(folder) : folder]
     for (let depth = 0, seen = 0; depth < 5 && level.length; depth++) {
       const next: string[] = []
       for (const dir of level) {
-        if (this.complete(dir)) return dir
+        if (this.complete(dir, m)) return dir
         if (++seen > 500) return null
         try { for (const e of readdirSync(dir, { withFileTypes: true })) if (e.isDirectory() && e.name !== OWN_FOLDER) next.push(path.join(dir, e.name)) } catch { /* Not allowed to look there. */ }
       }
@@ -212,22 +256,22 @@ export class Strata {
     return null
   }
   /** What a chosen folder means. Files that are already there are used, also when the user was about to download them. */
-  choose(folder: string, reuse: boolean): { folder: string; reuse: boolean } {
-    const found = this.locate(folder)
+  choose(folder: string, reuse: boolean, id?: string): { folder: string; reuse: boolean } {
+    const m = this.byId(id) ?? this.model, found = this.locate(folder, m)
     if (found) return { folder: found, reuse: true }
-    if (reuse) throw new Error(`The model was not found in ${folder}. Zorqel looks for ${this.model.files.map((f) => f.name).join(' and ')}, complete and with exactly these names.`)
+    if (reuse) throw new Error(`The model was not found in ${folder}. Zorqel looks for ${m.files.map((f) => f.name).join(' and ')}, complete and with exactly these names.`)
     // A folder of its own, so deleting the model never touches anything else.
-    return { folder: path.join(folder, OWN_FOLDER), reuse: false }
+    return { folder: path.join(folder, OWN_FOLDER, m.family), reuse: false }
   }
   /** Everything the user should know before the installation. */
-  async offer(folder: string | null, reuse: boolean): Promise<StrataOffer> {
-    const pc = await this.pc(), { level, tested, reason, note, use } = judge(pc, this.size()), release = this.releases[0]!, { name, by, licence, page } = this.model
-    const at = folder ?? (this.saved.model?.own ? this.saved.model.folder : this.options.models ?? path.join(this.root, 'models'))
+  async offer(folder: string | null, reuse: boolean, id?: string): Promise<StrataOffer> {
+    const m = this.byId(id) ?? this.model, pc = await this.pc(), { level, tested, reason, note, use } = judge(pc, m), release = this.releases[0]!, { by, licence, page } = m, place = this.saved.models[m.id]?.place
+    const at = folder ?? (place?.own ? place.folder : path.join(this.options.folder ?? path.join(this.root, 'models'), m.family)), engine = this.engineBytes(m, use), parts = this.extras(m)
     return {
-      level, tested, reason, note, problem: await this.problem({ folder: at, own: !reuse }, pc.free), folder: at, home: this.root, needs: ENGINE_NEEDS,
-      model: { name, by, licence, page, size: reuse ? 0 : this.missing(at) },
-      pictures: this.model.pictures ? { name: 'The part for pictures', by, licence, page, size: this.morePictures(at) } : null,
-      engine: { name: `Strata ${release.version}`, by: 'the Strata project', licence: use?.backend === 'cuda' ? 'MIT, and its parts by NVIDIA have their own licence' : 'MIT, and its parts by AMD have MIT and similar licences', page: 'https://github.com/Niko1221/Strata', size: (use && release.sizes[use.variant || use.backend]) ?? null }
+      id: m.id, level, tested, reason, note, problem: await this.problem({ folder: at, own: !reuse }, pc.free, m, use), folder: at, home: this.root, needs: engine.needs,
+      model: { name: `${m.name}, ${m.build}`, by, licence, page, size: reuse ? 0 : this.missing(at, m) },
+      parts: parts.map((f) => ({ name: f === m.pictures ? 'The part for pictures' : 'The part for drafting', by, licence, page, size: this.partFile(f, at) ? 0 : f.size })),
+      engine: { name: `Strata ${release.version}`, by: 'the Strata project', licence: use?.backend === 'cuda' ? 'MIT, and its parts by NVIDIA have their own licence' : 'MIT, and its parts by AMD have MIT and similar licences', page: 'https://github.com/Niko1221/Strata', size: engine.load }
     }
   }
 
@@ -243,48 +287,77 @@ export class Strata {
   // ---- installing ----
 
   /** Without a choice it goes on with the last one. Also gets a newer version of the engine. */
-  install(choice?: { folder: string; reuse: boolean }): Promise<void> {
+  install(choice?: { folder: string; reuse: boolean; id?: string }): Promise<void> {
     return this.only(async (signal) => {
-      const release = this.releases[0]!, old = this.saved.current
-      if (old === release.version) throw new Error('This version is already installed.')
+      const release = this.releases[0]!, { current: old, previous, chosen } = this.saved, m = this.byId(choice ? choice.id ?? this.model.id : this.saved.pending ?? chosen)
+      if (!m) throw new Error('Choose a model first.')
+      if (this.has(m, release.version) && old === release.version) throw new Error(old === release.version && chosen === m.id ? 'This version is already installed.' : 'This model is already installed.')
       const home = this.folder(release.version), wasReady = !!this.live
+      let switched = false
+      this.next = m
       try {
         this.set('installing', 'Checking this PC')
-        const pc = await this.pc(), verdict = judge(pc, this.size()), place = choice ? { folder: path.resolve(choice.folder), own: !choice.reuse } : this.saved.model
+        const pc = await this.pc(), verdict = judge(pc, m), place = choice ? { folder: path.resolve(choice.folder), own: !choice.reuse } : this.one.place
         if (!place) throw new Error('Choose where the model goes first.')
         if (!verdict.use || verdict.level === 'too_big') throw new Error(verdict.reason)
         if (!place.own) this.find(place.folder)
-        const short = await this.problem(place, pc.free)
+        const short = await this.problem(place, pc.free, m, verdict.use)
         if (short) throw new Error(short)
-        this.write({ model: place, pending: true })
+        this.note({ place })
+        this.write({ pending: m.id })
         // Files that are already there cost no download, so they come first.
         if (!place.own) await this.files(place, signal)
         // Otherwise the engine: it is much smaller, and it can say whether the driver works before the model is downloaded.
-        const engine = await this.get(release, verdict.use, home, signal)
-        if (verdict.use.backend === 'hip') await this.tryCard(engine, home, verdict.card!, signal)
+        const engine = await this.get(release, m, verdict.use, home, signal)
+        if (engine && verdict.use.backend === 'hip') await this.tryCard(engine, home, verdict.card!, signal)
         if (place.own) await this.files(place, signal)
-        await this.defaultPictures(signal)
-        await this.prepare(release, place.folder, home, signal)
-        // The version before stays in use until the new one has answered.
+        await this.defaultParts(signal)
+        // Preparing takes much memory, and so does the test. Until here, the model before went on answering.
+        switched = true
         await this.end()
+        this.running = m.id
+        await this.prepare(release, m, engine, place.folder, home, signal)
         await this.begin(release.version, signal)
         this.set('starting', 'Testing one answer and one tool call')
         await this.prove()
         signal.throwIfAborted()
-        this.write({ current: release.version, previous: old, pending: false, on: true })
+        this.write({ current: release.version, previous: old === release.version ? previous : old, chosen: m.id, pending: null, on: true })
         // They are unpacked, and take almost 1 GB.
         for (const f of readdirSync(path.join(home, 'feed'))) if (!f.startsWith('strata-feed.json')) rmSync(path.join(home, 'feed', f), { force: true })
+        this.next = null
         this.set('ready')
       } catch (e) {
-        await this.end()
-        const why = signal.aborted ? 'Stopped. What is already downloaded stays, so it can go on later.' : (e as Error).message
-        rmSync(path.join(home, 'ready.json'), { force: true })
-        this.set(signal.aborted || old ? this.rest() : 'failed', why)
-        // The old version goes on, and the page still says why the new one did not work.
-        if (old && wasReady && !signal.aborted && !this.closed) await this.run(old, signal).then(() => this.set('ready', why), () => {})
+        if (switched) await this.end()
+        const why = signal.aborted ? 'Stopped. What is already downloaded stays, so it can go on later.' : (e as Error).message, about = old && chosen ? `${m.name}, ${m.build}: ${why}` : why
+        rmSync(this.readyFile(m, release.version), { force: true })
+        if (old) this.next = null
+        this.running = null
+        this.set(this.live ? 'ready' : signal.aborted || old ? this.rest() : 'failed', about)
+        // The one before goes on, and the page still says why the new one did not work.
+        if (old && wasReady && switched && !signal.aborted && !this.closed) await this.run(old, signal).then(() => this.set('ready', about), () => {})
+        this.next = null
         throw new Error(why)
       }
     }, true)
+  }
+
+  /** Uses another installed model. Only one is loaded at a time. */
+  switchTo(id: string): Promise<void> {
+    const m = this.byId(id)
+    if (this.work) throw new Error(BUSY)
+    // A message that comes now waits until it is loaded.
+    return (this.loading = this.only(async (signal) => {
+      const { current } = this.saved
+      if (!m || !current || !this.has(m)) throw new Error('This model is not installed.')
+      if (this.saved.chosen === m.id) return
+      await this.end()
+      this.running = null
+      this.missed = []
+      this.seeing = false
+      this.write({ chosen: m.id, on: true })
+      await this.onSwitched()
+      await this.run(current, signal)
+    }).finally(() => { this.loading = null }))
   }
 
   private find(folder: string): void {
@@ -293,24 +366,36 @@ export class Strata {
       if (!existsSync(at) || statSync(at).size !== f.size) throw new Error(`The model file ${f.name} is missing or not complete in ${folder}.`)
     }
   }
+  /** Versions of a model can have a file in common. When it is on the same drive and was checked, it gets a second name and is not downloaded again. */
+  private share(f: FileOffer, to: string): void {
+    if (existsSync(to) || existsSync(`${to}.part`)) return
+    for (const m of this.known) for (const same of [...m.files, ...(m.pictures ? [m.pictures] : [])]) {
+      const { place } = this.saved.models[m.id] ?? FRESH, from = place?.own && same.sha256 === f.sha256 ? path.join(place.folder, same.name) : null
+      if (from && from !== to && existsSync(from) && this.saved.checked[from] === stampOf(from)) try { linkSync(from, to); this.write({ checked: { ...this.saved.checked, [to]: stampOf(to) } }); return } catch { /* Another drive, or one that cannot do this. It is downloaded. */ }
+    }
+  }
   /** Gets the model's files, or checks those of the user. */
   private async files(place: Place, signal: AbortSignal): Promise<void> {
     if (place.own) try { mkdirSync(place.folder, { recursive: true }) } catch { throw new Error(`The folder ${place.folder} cannot be used. Choose another one.`) }
-    const total = this.size(), stamp = (at: string) => { const s = statSync(at); return `${s.size}-${s.mtimeMs}` }
+    const total = this.size()
     let before = 0
     for (const f of this.model.files) {
       const at = path.join(place.folder, f.name), checking = (n: number) => this.set('installing', place.own ? 'Checking what is already downloaded' : 'Checking your model files', before + n, total)
-      if (!existsSync(at) || this.saved.checked[at] !== stamp(at)) {
+      if (place.own) this.share(f, at)
+      if (!existsSync(at) || this.saved.checked[at] !== stampOf(at)) {
         if (place.own) {
-          await download(this.fetch, { name: 'The model', url: this.model.from + f.name, size: f.size, sha256: f.sha256 }, at, { signal, onCheck: checking, onProgress: (n) => this.set('installing', 'Downloading the model', before + n, total), ...(this.options.pause !== undefined ? { pause: this.options.pause } : {}) })
+          await download(this.fetch, { ...f, name: 'The model' }, at, { signal, onCheck: checking, onProgress: (n) => this.set('installing', 'Downloading the model', before + n, total), ...(this.options.pause !== undefined ? { pause: this.options.pause } : {}) })
         } else if ((await hashOf(at, signal, checking)) !== f.sha256) throw new Error(`${f.name} is not the file that was tested with Zorqel, or it is damaged. Let Zorqel download the model instead.`)
-        this.write({ checked: { ...this.saved.checked, [at]: stamp(at) } })
+        this.write({ checked: { ...this.saved.checked, [at]: stampOf(at) } })
       }
       before += f.size
     }
   }
 
-  private async get(release: Release, use: { backend: string; variant: string }, home: string, signal: AbortSignal): Promise<string> {
+  /** The engine's package, or null when this engine is already unpacked. */
+  private async get(release: Release, m: ModelOffer, use: { backend: string; variant: string }, home: string, signal: AbortSignal): Promise<string | null> {
+    const program = path.join(home, 'program'), hasProgram = existsSync(path.join(program, 'strata.py'))
+    if (hasProgram && this.engines(release.version).includes(m.engine)) return null
     const store = path.join(home, 'feed')
     mkdirSync(store, { recursive: true })
     this.set('installing', 'Reading the list of packages')
@@ -322,24 +407,25 @@ export class Strata {
     const list = await small('strata-feed.json'), signature = await small('strata-feed.json.sig'), feed = readFeed(release, list, signature.toString('utf8'))
     writeFileSync(path.join(store, 'strata-feed.json'), list)
     writeFileSync(path.join(store, 'strata-feed.json.sig'), signature)
-    const { control, engine } = pickPackages(release, feed, use), total = control.size + engine.size
+    const { control, engine } = pickPackages(release, feed, m.engine, use), wanted = hasProgram ? [engine] : [control, engine], total = wanted.reduce((n, p) => n + p.size, 0), at = (p: typeof engine) => placeOf(release, p)!
     let before = 0
-    for (const p of [control, engine]) {
+    for (const p of wanted) {
       this.set('installing', 'Downloading the engine', before, total)
-      await download(this.fetch, { name: 'The engine', url: release.files + p.url, size: p.size, sha256: p.sha256 }, path.join(store, p.url), { signal, onProgress: (n) => this.set('installing', 'Downloading the engine', before + n, total), ...(this.options.pause !== undefined ? { pause: this.options.pause } : {}) })
+      await download(this.fetch, { name: 'The engine', url: at(p).url, size: p.size, sha256: p.sha256 }, path.join(store, at(p).name), { signal, onProgress: (n) => this.set('installing', 'Downloading the engine', before + n, total), ...(this.options.pause !== undefined ? { pause: this.options.pause } : {}) })
       before += p.size
     }
+    if (hasProgram) return path.join(store, at(engine).name)
     this.set('installing', 'Unpacking the engine')
-    const part = path.join(home, 'part'), program = path.join(home, 'program')
+    const part = path.join(home, 'part')
     for (const d of [part, program]) rmSync(d, { recursive: true, force: true, maxRetries: 5 })
     mkdirSync(part)
-    await new Promise<void>((resolve, reject) => execFile(path.join(system, 'tar.exe'), ['-xf', path.join(store, control.url), '-C', part], { windowsHide: true, timeout: 300_000, signal }, (e) => (e ? reject(new Error('The engine could not be unpacked. The disk may be full.')) : resolve())))
+    await new Promise<void>((resolve, reject) => execFile(path.join(system, 'tar.exe'), ['-xf', path.join(store, at(control).name), '-C', part], { windowsHide: true, timeout: 300_000, signal }, (e) => (e ? reject(new Error('The engine could not be unpacked. The disk may be full.')) : resolve())))
     // The archive may have one folder around everything.
     const inside = readdirSync(part), from = existsSync(path.join(part, 'strata.py')) ? part : path.join(part, inside[0] ?? '')
     if (!existsSync(path.join(from, 'strata.py')) || !existsSync(path.join(from, 'setup.py'))) throw new Error('The engine is not complete.')
     renameSync(from, program)
     rmSync(part, { recursive: true, force: true, maxRetries: 5 })
-    return path.join(store, engine.url)
+    return path.join(store, at(engine).name)
   }
 
   /** Strata names no oldest driver for AMD cards, so its own program is asked. An unclear answer stops nobody: the first start shows it then. */
@@ -367,10 +453,18 @@ export class Strata {
   }
 
   /** Strata unpacks its engine and prepares the model. It starts nothing, and it cannot reach the internet by the usual ways. */
-  private async prepare(release: Release, files: string, home: string, signal: AbortSignal): Promise<void> {
+  private async prepare(release: Release, m: ModelOffer, engine: string | null, files: string, home: string, signal: AbortSignal): Promise<void> {
     this.set('installing', 'Preparing the model')
-    const m = this.model, install = path.join(home, 'install'), program = path.join(home, 'program')
-    const child = this.spawn(home, ['setup.py', '--yes', '--no-start', '--family', m.family, '--model', m.build, '--gguf-dir', files, '--data-dir', path.join(home, 'data'), '--feed', path.join(home, 'feed'), '--context', String(m.context), '--vision', 'no', '--mtp', 'off', '--host', '127.0.0.1', '--port', '8123', '--no-browser', '--output', 'jsonl'], { STRATA_CONTROL_INSTALL: '1', STRATA_NEED_ENGINE: '1', PYTHONPATH: program })
+    const install = path.join(home, 'install'), program = path.join(home, 'program'), base = { STRATA_CONTROL_INSTALL: '1', STRATA_NEED_ENGINE: '1', PYTHONPATH: program }
+    // The set-up installs the other engines itself. This one has a command of its own, which checks the signature and every file again.
+    if (engine && m.engine === 'strata') {
+      const code = await this.wait(this.spawn(home, ['strata.py', 'components', 'install-file', engine, '--output', 'jsonl'], base), () => {}, signal)
+      signal.throwIfAborted()
+      if (code !== 0) throw new Error(`Strata could not install its engine for this model.${last(this.log)}`)
+    }
+    const child = this.spawn(home, ['setup.py', '--yes', '--no-start', '--family', m.family, '--model', m.build, '--gguf-dir', files, '--data-dir', path.join(home, 'data'), '--feed', path.join(home, 'feed'), '--vision', 'no',
+      // The others work out themselves how much fits on the card.
+      ...(m.engine === 'q4_lite' || m.engine === 'glimmer' ? ['--context', String(m.context), '--mtp', 'off'] : []), '--host', '127.0.0.1', '--port', '8123', '--no-browser', '--output', 'jsonl'], base)
     let profile = '', problem = ''
     const line = (text: string) => {
       if (!text.startsWith('{')) return
@@ -384,7 +478,10 @@ export class Strata {
     signal.throwIfAborted()
     if (code !== 0 || !profile) throw new Error(`Strata could not prepare the model.${problem ? ` It said: ${problem.slice(0, 300)}` : ''}`)
     if (path.dirname(path.resolve(profile)).toLowerCase() !== path.resolve(install).toLowerCase() || !existsSync(profile)) throw new Error('Strata did not write its settings where they belong.')
-    writeFileSync(path.join(home, 'ready.json'), JSON.stringify({ version: release.version, profile: path.basename(profile) }))
+    writeFileSync(path.join(home, 'engines.json'), JSON.stringify([...new Set([...this.engines(release.version), m.engine])]))
+    const ready = this.readyFile(m, release.version)
+    mkdirSync(path.dirname(ready), { recursive: true })
+    writeFileSync(ready, JSON.stringify({ version: release.version, profile: path.basename(profile) }))
   }
 
   private wait(child: ChildProcess, line: (text: string) => void, signal: AbortSignal): Promise<number | null> {
@@ -486,7 +583,7 @@ export class Strata {
 
   private async run(version: string, signal: AbortSignal, exactly = false): Promise<void> {
     try {
-      if (this.saved.model) this.find(this.saved.model.folder)
+      if (this.one.place) this.find(this.one.place.folder)
       await this.begin(version, signal, exactly)
       await this.onStarted().catch(() => {})
       signal.throwIfAborted()
@@ -505,12 +602,13 @@ export class Strata {
    * exactly: the user just chose them, so they are not changed. It fails instead.
    */
   private async begin(version: string, signal: AbortSignal, exactly = false): Promise<void> {
-    const home = this.folder(version), { settings } = this.saved
-    const own = JSON.parse(readFileSync(path.join(home, 'install', path.basename(JSON.parse(readFileSync(path.join(home, 'ready.json'), 'utf8')).profile)), 'utf8')) as Record<string, unknown>
+    const home = this.folder(version), m = this.model, { settings } = this.one, LEVELS = levelsOf(m.engine)
+    this.running = m.id
+    const own = this.ownProfile(m, version)
     const args = Array.isArray(own.args) ? own.args.map(String) : [], { parts, notes } = await this.parts(home, args[args.indexOf('--native') + 1] ?? '', signal)
-    const at = (level: number) => profile(own, LEVELS[level]!.args, settings, parts, LEVELS[level]!.plain)
+    const at = (level: number) => profile(own, LEVELS[level]!.args, settings, parts, LEVELS[level]!.plain, m.engine)
     let before = ''
-    for (let level = exactly ? 0 : Math.min(this.saved.levels[version] ?? 0, LEVELS.length - 1); ; level++) {
+    for (let level = exactly ? 0 : Math.min(this.one.levels[version] ?? 0, LEVELS.length - 1); ; level++) {
       const use = at(level), text = JSON.stringify(use)
       // A step that changes nothing for these settings is left out.
       if (text !== before) {
@@ -519,8 +617,8 @@ export class Strata {
         signal.throwIfAborted()
         if (!failed) {
           this.missed = [...notes, ...less(at(0), use)]
-          this.seeing = !!use.vision
-          this.write({ levels: { ...this.saved.levels, [version]: level }, ...(level ? {} : { worked: settings }) })
+          this.seeing = !!parts.pictures
+          this.note({ levels: { ...this.one.levels, [version]: level }, ...(level ? {} : { worked: settings }) })
           return
         }
         if (!failed.memory) throw new Error(failed.text)
@@ -531,45 +629,50 @@ export class Strata {
     }
   }
 
+  /** The settings that Strata wrote when it prepared the model. */
+  private ownProfile(m: ModelOffer, version: string): Record<string, unknown> {
+    return JSON.parse(readFileSync(path.join(this.folder(version), 'install', path.basename(JSON.parse(readFileSync(this.readyFile(m, version), 'utf8')).profile)), 'utf8'))
+  }
+
   // ---- parts that some settings need ----
 
-  private pictureFile(folder = this.saved.model?.folder): string | null {
-    const p = this.model.pictures
-    if (!p) return null
-    // Next to the model, or one folder above it, as on Hugging Face.
+  /** A part that is already there: next to the model, one folder above it as on Hugging Face, or in Zorqel's own folder for them. */
+  private partFile(p: FileOffer, folder = this.one.place?.folder): string | null {
     return [folder, folder && path.dirname(folder), path.join(this.root, 'pictures')].flatMap((d) => (d ? [path.join(d, p.name)] : [])).find((f) => { try { return statSync(f).size === p.size } catch { return false } }) ?? null
   }
-  /** The part for pictures that is already there, but only with the right checksum. */
-  private async rightPictures(signal: AbortSignal): Promise<string | null> {
-    const file = this.pictureFile(), p = this.model.pictures
-    if (!file || !p) return null
+  private pictureFile(): string | null { return this.model.pictures ? this.partFile(this.model.pictures) : null }
+  /** The same, but only with the right checksum. */
+  private async rightPart(p: FileOffer | undefined, signal: AbortSignal): Promise<string | null> {
+    const file = p && this.partFile(p)
+    if (!file) return null
     if (this.saved.checked[file] === stampOf(file)) return file
-    if ((await hashOf(file, signal, (n) => this.set(this.installing ? 'installing' : 'starting', 'Checking the part for pictures', n, p.size))) !== p.sha256) return null
+    if ((await hashOf(file, signal, (n) => this.set(this.installing ? 'installing' : 'starting', `Checking ${this.partName(p)}`, n, p.size))) !== p.sha256) return null
     this.write({ checked: { ...this.saved.checked, [file]: stampOf(file) } })
     return file
   }
-  /** Finds the part for pictures, or downloads it. A file of the user is only read. */
-  private async getPictures(signal: AbortSignal): Promise<void> {
-    const p = this.model.pictures
+  private partName(p: FileOffer): string { return p === this.model.drafter ? 'the part for drafting' : 'the part for pictures' }
+  /** Finds a part, or downloads it. A file of the user is only read. */
+  private async getPart(p: FileOffer | undefined, signal: AbortSignal): Promise<void> {
     if (!p) throw new Error('This model cannot see pictures.')
-    if (await this.rightPictures(signal)) return
-    const found = this.pictureFile(), place = this.saved.model, folder = place?.own ? place.folder : path.join(this.root, 'pictures'), to = path.join(folder, p.name)
+    if (await this.rightPart(p, signal)) return
+    const found = this.partFile(p), { place } = this.one, folder = place?.own ? place.folder : path.join(this.root, 'pictures'), to = path.join(folder, p.name)
     if (found && found !== to) throw new Error(`${p.name} in ${path.dirname(found)} is not the file that was tested with Zorqel, or it is damaged. Move it away, and Zorqel downloads the right one.`)
     mkdirSync(folder, { recursive: true })
+    this.share(p, to)
+    if (await this.rightPart(p, signal)) return
     const have = existsSync(`${to}.part`) ? statSync(`${to}.part`).size : 0, free = await (this.options.free ?? freeSpace)(folder)
     if (free < p.size - have) throw new Error(`There is not enough space on drive ${path.parse(folder).root} ${amount(p.size - have)} are needed, and ${amount(free)} are free.`)
-    await download(this.fetch, { name: 'The part for pictures', url: p.url, size: p.size, sha256: p.sha256 }, to, { signal, onProgress: (n) => this.set('installing', 'Downloading the part for pictures', n, p.size), ...(this.options.pause !== undefined ? { pause: this.options.pause } : {}) })
+    const name = this.partName(p)
+    await download(this.fetch, { ...p, name: name[0]!.toUpperCase() + name.slice(1) }, to, { signal, onProgress: (n) => this.set('installing', `Downloading ${name}`, n, p.size), ...(this.options.pause !== undefined ? { pause: this.options.pause } : {}) })
     this.write({ checked: { ...this.saved.checked, [to]: stampOf(to) } })
   }
-  /** Pictures are on by default, but only somebody who chose them has to wait for them. Without their part the model still works. */
-  private async defaultPictures(signal: AbortSignal): Promise<void> {
-    if (!this.model.pictures || this.saved.settings.pictures !== null) return
-    await this.getPictures(signal).catch(() => {})
-    signal.throwIfAborted()
+  /** Pictures and drafting are on by default, but only somebody who chose them has to wait for them. Without these parts the model still works. */
+  private async defaultParts(signal: AbortSignal): Promise<void> {
+    for (const p of this.extras()) await this.getPart(p, signal).catch(() => signal.throwIfAborted())
   }
   /** Strata's own tool copies the draft layer out of the model file. That takes seconds, and nothing is downloaded. */
   private async getDraft(home: string, model: string, signal: AbortSignal): Promise<string | null> {
-    const folder = path.join(home, 'data', 'draft'), part = `${folder}.new`, program = path.join(home, 'program'), words = this.saved.settings.draftWords ?? 'cjk'
+    const folder = path.join(home, 'data', this.model === this.known[0] ? 'draft' : `draft-${this.model.build}`), part = `${folder}.new`, program = path.join(home, 'program'), words = this.one.settings.draftWords ?? 'cjk'
     const all = ['dense.bin', 'experts.bin'], list = path.join(program, 'data', words === 'cjk' ? 'draft_vocab.bin' : `draft_vocab_${words}.bin`)
     if (!existsSync(list)) return null
     if (!all.every((f) => existsSync(path.join(folder, f)))) {
@@ -586,14 +689,17 @@ export class Strata {
   }
   /** Without an extra part the model still runs, and the page says what is missing. */
   private async parts(home: string, model: string, signal: AbortSignal): Promise<{ parts: Parts; notes: string[] }> {
-    const { settings } = this.saved, notes: string[] = [], ahead = this.model.drafts ?? 0, parts: Parts = { draft: null, pictures: null }
+    const { settings } = this.one, m = this.model, notes: string[] = [], ahead = m.drafts ?? 0, parts: Parts = { draft: null, drafter: null, pictures: null }
     await this.end()
-    if (ahead && settings.drafting !== 0) {
+    if (m.drafter && settings.drafting !== 0) {
+      parts.drafter = await this.rightPart(m.drafter, signal)
+      if (!parts.drafter) notes.push('no drafting, because its part is missing. Choose "On" and save, and Zorqel downloads it')
+    } else if (ahead && m.engine === 'q4_lite' && settings.drafting !== 0) {
       const folder = await this.getDraft(home, model, signal)
       if (folder) parts.draft = { folder, ahead }; else notes.push('no drafting, because its part could not be made')
     }
-    if (this.model.pictures && settings.pictures !== 'off') {
-      const file = await this.rightPictures(signal)
+    if (m.pictures && settings.pictures !== 'off') {
+      const file = await this.rightPart(m.pictures, signal)
       if (file) parts.pictures = { file }; else notes.push('no pictures, because their part is missing. Choose "Read by the graphics card" and save, and Zorqel downloads it')
     }
     return { parts, notes }
@@ -601,15 +707,16 @@ export class Strata {
 
   /** Saves the settings and loads the model with them. When the model is stopped, it stays so. */
   configure(raw: unknown): Promise<void> {
-    const settings = checkLoad(raw)
+    const settings = checkLoad(raw), m = this.model, odd = Object.entries(settings).find(([k, v]) => v !== null && !m.fields.includes(k as LoadKey))
+    if (odd) throw new Error(`"${odd[0]}" is not a setting of ${m.name}.`)
     if (this.work) throw new Error(BUSY)
     // A message that comes now waits until the model is loaded again.
     return (this.loading = this.only(async (signal) => {
       const { current, on } = this.saved
       if (!current) throw new Error('The built-in model is not installed.')
-      if (settings.pictures !== 'off' && (settings.pictures || this.model.pictures)) try { await this.getPictures(signal) } catch (e) {
-        // Nobody asked for them, so the other settings are used without them.
-        if (settings.pictures || signal.aborted) {
+      for (const [p, chosen] of [[settings.pictures === 'off' ? null : m.pictures ?? (settings.pictures ? undefined : null), settings.pictures], [settings.drafting === 0 ? null : m.drafter ?? null, settings.drafting]] as const) if (p !== null) try { await this.getPart(p, signal) } catch (e) {
+        // Nobody asked for it, so the other settings are used without it.
+        if (chosen || signal.aborted) {
           // The model goes on as before.
           this.set(this.live ? 'ready' : this.rest(), `${signal.aborted ? 'Stopped.' : (e as Error).message} The settings did not change.`)
           throw signal.aborted ? new Error('Stopped.') : e
@@ -618,7 +725,7 @@ export class Strata {
       this.installing = false
       // Before the settings are saved, so the page never shows them as loaded while the old engine still ends.
       if (on) this.set('starting', 'Loading the model')
-      this.write({ settings, levels: { ...this.saved.levels, [current]: 0 } })
+      this.note({ settings, levels: { ...this.one.levels, [current]: 0 } })
       this.missed = []
       if (!on) { this.set('stopped'); return }
       await this.run(current, signal, !sameLoad(settings, RECOMMENDED))
@@ -645,7 +752,7 @@ export class Strata {
           found[s.kind].push(value)
         }
         const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length
-        this.write({ speeds: [{ at: Date.now(), settings: this.saved.settings, lowered: this.state().lowered, reading: mean(found.reading), code: mean(found.code), text: mean(found.text) }, ...this.saved.speeds].slice(0, 8) })
+        this.note({ speeds: [{ at: Date.now(), settings: this.one.settings, lowered: this.state().lowered, reading: mean(found.reading), code: mean(found.code), text: mean(found.text) }, ...this.one.speeds].slice(0, 8) })
         this.set('ready')
       } catch (e) {
         if (this.live) this.set('ready', signal.aborted ? '' : `The speed could not be measured. ${(e as Error).message}`)
@@ -672,10 +779,11 @@ export class Strata {
     if (over) { const text = this.log.join('\n'); return { memory: NO_MEMORY.test(text), text: `The engine stopped while it was starting.${last(this.log)}` } }
     if (!ready) return { memory: false, text: 'The engine did not start in time.' }
     // It must want the key. Otherwise every program on this PC could use it.
-    const ask = async (auth: boolean) => (await this.fetch(`${address.baseUrl}/models`, { headers: auth ? { authorization: `Bearer ${key}` } : {}, signal: AbortSignal.timeout(15_000), redirect: 'error' }).catch(() => null))?.status
-    const [open, own] = [await ask(false), await ask(true)]
-    if (open !== 401 || own !== 200) return { memory: false, text: 'The engine started, but did not answer as it should.' }
+    const ask = (auth: boolean) => this.fetch(`${address.baseUrl}/models`, { headers: auth ? { authorization: `Bearer ${key}` } : {}, signal: AbortSignal.timeout(15_000), redirect: 'error' }).catch(() => null)
+    const open = await ask(false), own = await ask(true), modelId = own?.ok ? ((await own.json().catch(() => null)) as any)?.data?.[0]?.id : null
+    if (open?.status !== 401 || typeof modelId !== 'string') return { memory: false, text: 'The engine started, but did not answer as it should.' }
     if (over) return { memory: false, text: 'The engine stopped right after its start.' }
+    this.note({ modelId })
     this.live = address
     return null
   }
@@ -727,8 +835,8 @@ export class Strata {
   /** Uses the version before again. The other one stays, so this works in both directions. */
   back(): Promise<void> {
     return this.only(async (signal) => {
-      const { current, previous } = this.saved
-      if (!current || !this.installed(previous)) throw new Error('There is no earlier version to go back to.')
+      const { current, previous, chosen } = this.saved
+      if (!current || !this.listed(previous) || !this.has(this.byId(chosen), previous)) throw new Error('There is no earlier version to go back to.')
       const wasReady = !!this.live
       await this.end()
       this.write({ current: previous, previous: current })
@@ -737,24 +845,59 @@ export class Strata {
     })
   }
 
-  /** Deletes the engine with its logs and prepared data. `files`: also the model, but only when Zorqel downloaded it. */
-  remove({ files }: { files: boolean }): Promise<void> {
+  /**
+   * Deletes one model, the one that is meant when nothing is named. With the last one, the engine goes too, with its logs and all it prepared.
+   * files: also the model's files, but only when Zorqel downloaded them.
+   */
+  remove({ files, id }: { files: boolean; id?: string | undefined }): Promise<void> {
     return this.only(async () => {
-      await this.end()
-      for (const r of this.releases) rmSync(this.folder(r.version), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
-      const { model, idleMinutes, checked } = this.saved, { pictures } = this.model
-      if (files) rmSync(path.join(this.root, 'pictures'), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
-      if (files && model?.own) {
-        for (const f of [...this.model.files, ...(pictures ? [pictures] : [])]) for (const end of ['', '.part']) rmSync(path.join(model.folder, f.name + end), { force: true, maxRetries: 10, retryDelay: 200 })
-        // Only when nothing else is in it.
-        try { rmdirSync(model.folder) } catch { /* It stays. */ }
+      const m = this.byId(id) ?? this.byId(this.saved.pending && !this.saved.current ? this.saved.pending : this.saved.chosen) ?? this.model, others = this.known.filter((x) => x !== m && this.has(x)), { idleMinutes } = this.saved
+      const was = this.saved.models[m.id] ?? FRESH, inUse = this.saved.chosen === m.id || !others.length
+      if (inUse) { await this.end(); this.missed = [] }
+      if (files) this.deleteFiles(m)
+      if (!others.length) {
+        for (const r of this.releases) rmSync(this.folder(r.version), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+        // Of another installation that was begun and is not wanted either.
+        const begun = this.byId(this.saved.pending)
+        if (files && begun && begun !== m) this.deleteFiles(begun)
+        if (files) rmSync(path.join(this.root, 'pictures'), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+        this.saved = { current: null, previous: null, chosen: null, pending: null, models: {}, on: true, idleMinutes, checked: files ? {} : this.saved.checked }
+        if (existsSync(this.root)) this.write({})
+        await this.onRemoved()
+        this.running = null
+        this.set('none')
+        return
       }
-      this.saved = { current: null, previous: null, levels: {}, model: null, pending: false, on: true, idleMinutes, checked: files ? {} : checked, settings: RECOMMENDED, worked: null, speeds: [] }
-      this.missed = []
-      if (existsSync(this.root)) this.write({})
-      await this.onRemoved()
-      this.set('none')
+      for (const { version } of this.releases) this.forget(m, version)
+      const { [m.id]: _gone, ...models } = this.saved.models
+      this.write({ models, pending: this.saved.pending === m.id ? null : this.saved.pending, ...(inUse && { chosen: others[0]!.id }) })
+      if (inUse) this.running = null
+      await this.onRemoved(was.modelId)
+      this.set(this.live ? 'ready' : this.rest())
     })
+  }
+  /** What was prepared for a model. The engine stays, because another model may need it. */
+  private forget(m: ModelOffer, version: string): void {
+    const home = this.folder(version), ready = this.readyFile(m, version), gone = (at: string) => rmSync(at, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+    if (!existsSync(ready)) return
+    try {
+      const own = this.ownProfile(m, version), packs = path.join(home, 'data', 'packs') + path.sep, at = path.resolve(String(own.tokenizer ?? ''))
+      // Only a folder that Strata made for this model.
+      if (at.startsWith(packs)) gone(path.join(packs, path.relative(packs, at).split(path.sep)[0]!))
+      gone(path.join(home, 'install', path.basename(JSON.parse(readFileSync(ready, 'utf8')).profile)))
+    } catch { /* It goes with the engine. */ }
+    gone(path.join(home, 'data', m === this.known[0] ? 'draft' : `draft-${m.build}`))
+    gone(ready)
+  }
+  /** Files that Zorqel downloaded, except those that another model uses. */
+  private deleteFiles(m: ModelOffer): void {
+    const all = (x: ModelOffer) => [...x.files, ...(x.pictures ? [x.pictures] : []), ...(x.drafter ? [x.drafter] : [])], place = this.saved.models[m.id]?.place
+    const used = (folder: string, name: string) => this.known.some((x) => x !== m && this.saved.models[x.id] && all(x).some((f) => f.name === name) && (this.saved.models[x.id]!.place?.folder === folder || folder === path.join(this.root, 'pictures')))
+    for (const folder of [...(place?.own ? [place.folder] : []), path.join(this.root, 'pictures')]) {
+      for (const f of all(m)) if (!used(folder, f.name)) for (const end of ['', '.part']) rmSync(path.join(folder, f.name + end), { force: true, maxRetries: 10, retryDelay: 200 })
+      // Only when nothing else is in it.
+      try { rmdirSync(folder) } catch { /* It stays. */ }
+    }
   }
 
   async dispose(): Promise<void> { this.closed = true; clearInterval(this.timer); await this.halt() }

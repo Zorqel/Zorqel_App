@@ -1,11 +1,10 @@
-import { BUILT_IN } from '../../shared/types'
 import type { Connections } from '../connections'
 import type { Gateway } from '../gateway'
 import type { Strata } from './strata'
 
 /** Makes the built-in model one of Zorqel's models. Its calls take the same way as all others. */
 export function connectStrata(strata: Strata, connections: Connections, gateway: Gateway): void {
-  const ref = () => connections.models().find((m) => m.connectionId === BUILT_IN)?.id
+  const ref = () => connections.builtInModel()?.id
   connections.builtIn = strata
   strata.prove = async () => {
     await connections.showBuiltIn(true)
@@ -26,7 +25,8 @@ export function connectStrata(strata: Strata, connections: Connections, gateway:
   }
   strata.speak = async (step, signal) => { const id = ref(); if (!id) throw new Error('The model is not in the list of models.'); await gateway.measure(id, step.prompt, step.tokens, signal) }
   // The lists in the window are read again.
-  strata.onRemoved = async () => { await connections.showBuiltIn(false); connections.onChange() }
+  strata.onRemoved = async (gone) => { await connections.showBuiltIn(false, gone); connections.onChange() }
+  strata.onSwitched = async () => connections.onChange()
 }
 
 const GB = 1024 ** 3

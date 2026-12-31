@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Level, StrataOffer, StrataPart, StrataState } from '../../shared/types'
+import type { Level, StrataChoice, StrataOffer, StrataPart, StrataState } from '../../shared/types'
 import { call, formatSize, formatTime } from './api'
 import { LoadPart } from './LoadSettings'
 import { MonitorCard } from './Monitor'
@@ -14,16 +14,59 @@ export function useStrata(): StrataState | null {
 
 const LEVEL: Record<Level, string> = { well: 'Runs well', slow: 'Will be slow', too_big: 'Too big', unsupported: 'Not supported' }
 
-/** Settings: the model that Zorqel runs itself. */
+/** Settings: the models that Zorqel runs itself. */
 export function LocalModels() {
   const state = useStrata()
+  const [choices, setChoices] = useState<StrataChoice[]>([])
+  const [picked, setPicked] = useState<string | null>(null)
+  const news = state && JSON.stringify([state.installed, state.chosen, state.pending])
+  useEffect(() => { if (news) void call('strata.models').then(setChoices, () => {}) }, [news])
   if (!state) return null
+  const working = state.phase === 'installing' && !state.version, id = working ? state.id : picked ?? state.chosen ?? state.pending ?? state.id, choice = choices.find((c) => c.id === id)
+  const first = !state.chosen && state.phase !== 'none'
   return (
     <div className="form local">
       <h3>A model on this PC</h3>
       <p className="hint">Zorqel can run a model itself, for Chat and for Brain. It costs nothing, and after the download it works without internet. You do not need this when your models run somewhere else.</p>
-      {state.version ? <><Installed state={state} /><LoadPart state={state} /><MonitorCard /><SharePart model={state.name} /></> : state.phase === 'none' ? <Offer /> : <Installing state={state} />}
+      {choices.length > 1 && <Chooser choices={choices} id={id} disabled={working || first} onChoose={setPicked} />}
+      {working || first ? <Installing state={state} />
+        : id === state.chosen ? <><Installed state={state} /><LoadPart key={state.id} state={state} /><MonitorCard /></>
+        : choice?.installed ? <Other choice={choice} state={state} />
+        : <Offer key={id} id={id} choice={choice} said={state.pending === id ? state.text : ''} busyNow={['installing', 'starting', 'stopping'].includes(state.phase)} />}
+      {state.chosen && <SharePart model={state.name} />}
     </div>
+  )
+}
+
+/** Two menus: the model, and its version. */
+function Chooser({ choices, id, disabled, onChoose }: { choices: StrataChoice[]; id: string; disabled: boolean; onChoose: (id: string) => void }) {
+  const now = choices.find((c) => c.id === id) ?? choices[0]!, families = choices.filter((c, i) => choices.findIndex((x) => x.family === c.family) === i), versions = choices.filter((c) => c.family === now.family)
+  const start = (family: string) => { const list = choices.filter((c) => c.family === family); return (list.find((c) => c.installed) ?? list.find((c) => c.recommended) ?? list[0]!).id }
+  const say = (c: StrataChoice) => `${c.build}${c.recommended ? ', recommended for this PC' : ''}: ${LEVEL[c.level]}, ${formatSize(c.bytes)}${c.installed ? ', installed' : c.begun ? ', not finished' : ''}`
+  return (
+    <div className="card" role="group" aria-label="Choose a model">
+      <label>Model<select value={now.family} disabled={disabled} onChange={(e) => onChoose(start(e.target.value))}>{families.map((f) => <option key={f.family} value={f.family}>{f.name}{choices.some((c) => c.family === f.family && c.installed) ? ', installed' : ''}</option>)}</select></label>
+      <label>Version<select value={now.id} disabled={disabled} onChange={(e) => onChoose(e.target.value)}>{versions.map((c) => <option key={c.id} value={c.id}>{say(c)}</option>)}</select></label>
+      <p className="hint">{now.build}: {now.about}.</p>
+      <p className="hint">Larger versions are more exact and need more memory. What is said here is an estimate for this PC{now.tested ? ', and this version ran on such a graphics card' : ''}.</p>
+    </div>
+  )
+}
+
+/** Installed, but another one is in use. */
+function Other({ choice, state }: { choice: StrataChoice; state: StrataState }) {
+  const [removing, setRemoving] = useState(false)
+  const { busy, error, run } = useAction()
+  const working = busy || ['installing', 'starting', 'stopping'].includes(state.phase)
+  return (
+    <section className="card" aria-label="An installed model">
+      <h2>{choice.name}, {choice.build}</h2>
+      <p>It is installed. {state.name}, {state.build} is in use now, and only one can be loaded at a time.</p>
+      <ErrorText text={error} />
+      <div className="row"><button type="button" className="primary" disabled={working} onClick={() => void run(() => call('strata.use', choice.id))}>Use this model</button><button type="button" className="danger" disabled={working} onClick={() => setRemoving(true)}>Delete</button></div>
+      <p className="hint">Changing takes up to a minute, and stops an answer that is being written. Choose the new one in Chat and in Brain too.</p>
+      {removing && <Remove title={`Delete ${choice.name}, ${choice.build}`} last={false} own onClose={() => setRemoving(false)} onYes={(files) => void run(() => call('strata.remove', { files, id: choice.id }))} />}
+    </section>
   )
 }
 
@@ -34,20 +77,21 @@ function Part({ part, use }: { part: StrataPart; use: string }) {
   )
 }
 
-function Offer() {
+function Offer({ id, choice, said, busyNow }: { id: string; choice: StrataChoice | undefined; /** Why its installation is not done. */ said: string; busyNow: boolean }) {
   const [reuse, setReuse] = useState(false)
   const [folders, setFolders] = useState<{ get: string | null; reuse: string | null }>({ get: null, reuse: null })
   const [offer, setOffer] = useState<StrataOffer | null>(null)
   const { busy, error, run, setError } = useAction()
+  const [removing, setRemoving] = useState(false)
   const folder = reuse ? folders.reuse : folders.get
   useEffect(() => {
     let old = false
-    call('strata.offer', { folder, reuse }).then((o) => { if (!old) setOffer(o) }, (e: Error) => { if (!old) setError(e.message) })
+    call('strata.offer', { folder, reuse, id }).then((o) => { if (!old) setOffer(o) }, (e: Error) => { if (!old) setError(e.message) })
     return () => { old = true }
-  }, [folder, reuse])
+  }, [folder, reuse, id])
   if (!offer) return error ? <ErrorText text={error} /> : <p className="hint" role="status">Checking this PC…</p>
   const pick = () => void run(async () => {
-    const p = await call('strata.pick', { reuse })
+    const p = await call('strata.pick', { reuse, id })
     if (!p) return
     setFolders((x) => ({ ...x, [p.reuse ? 'reuse' : 'get']: p.folder }))
     setReuse(p.reuse)
@@ -57,6 +101,7 @@ function Offer() {
     <section className="card" aria-label={offer.model.name}>
       <header><div><h2>{offer.model.name}</h2><p className="hint">{offer.reason}</p></div>
         <div className="row"><span className={`tag ${offer.level === 'well' ? 'allowed' : fits ? '' : 'not_allowed'}`}>{LEVEL[offer.level]}</span>{fits && !offer.tested && <span className="tag" title="Nobody has run Zorqel's own model on such a PC yet. The result is an estimate.">Not tested</span>}</div></header>
+      {said && <p className="warn" role="status">{said}</p>}
       {fits && offer.note && <p role="status">{offer.note}</p>}
       {fits && <>
         <fieldset><legend>Model files</legend>
@@ -68,14 +113,15 @@ function Offer() {
         </fieldset>
         <ul className="parts">
           <Part part={offer.model} use="The model itself." />
-          {offer.pictures && <Part part={offer.pictures} use="Lets the model see pictures. You can turn it off later." />}
+          {offer.parts.map((p) => <Part key={p.name} part={p} use={p.name.includes('pictures') ? 'Lets the model see pictures. You can turn it off later.' : 'Guesses ahead, which can make answers faster. You can turn it off later.'} />)}
           <Part part={offer.engine} use="The engine that runs the model. Zorqel uses nothing else of it." />
         </ul>
         <p className="hint">The engine goes to <span className="mono">{offer.home}</span> and needs up to {formatSize(offer.needs)} there. Everything is checked before it is used. The files come from Hugging Face and GitHub, which see your internet address.</p>
         {offer.problem && !(reuse && !folder) && <p className="error" role="alert">{offer.problem}</p>}
         <ErrorText text={error} />
-        <div className="row"><button type="button" className="primary" disabled={busy || !!offer.problem || (reuse && !folder)} onClick={() => void run(() => call('strata.install', { folder, reuse }))}>Install</button><span className="hint">You can pause the download. It asks nothing more.</span></div>
+        <div className="row"><button type="button" className="primary" disabled={busy || busyNow || !!offer.problem || (reuse && !folder)} onClick={() => void run(() => call('strata.install', choice?.begun ? null : { folder, reuse, id }))}>{choice?.begun ? 'Continue the installation' : 'Install'}</button>{choice?.begun && <button type="button" className="danger" disabled={busy || busyNow} onClick={() => setRemoving(true)}>Cancel the installation</button>}<span className="hint">You can pause the download. It asks nothing more.</span></div>
       </>}
+      {removing && <Remove title="Cancel the installation" last={false} own cancel="Back" onClose={() => setRemoving(false)} onYes={(files) => void run(() => call('strata.remove', { files, id }))} />}
     </section>
   )
 }
@@ -109,7 +155,7 @@ function Installing({ state }: { state: StrataState }) {
           : <button type="button" disabled={busy} onClick={() => void run(() => call('strata.stop'))}>{busy ? 'Pausing…' : 'Pause'}</button>}
         {idle && state.folder && <button type="button" className="danger" disabled={busy} onClick={() => setRemoving(true)}>Cancel the installation</button>}
       </div>
-      {removing && <Remove state={state} onClose={() => setRemoving(false)} onYes={(files) => void run(() => call('strata.remove', { files }))} />}
+      {removing && <Remove title="Cancel the installation" last own={state.own} cancel="Back" onClose={() => setRemoving(false)} onYes={(files) => void run(() => call('strata.remove', { files, id: state.id }))} />}
     </section>
   )
 }
@@ -129,7 +175,7 @@ function Installed({ state }: { state: StrataState }) {
   const working = ['installing', 'starting', 'stopping'].includes(state.phase)
   return (
     <section className="card" aria-label="The model on this PC">
-      <header><div><h2>{state.name}</h2><p className="hint">Choose it in Chat or Brain, in the list of models under "Built-in model". Engine: Strata {state.version}.</p></div><span className={`tag ${state.phase === 'ready' ? 'allowed' : state.phase === 'failed' ? 'not_allowed' : ''}`}>{name}</span></header>
+      <header><div><h2>{state.name}, {state.build}</h2><p className="hint">Choose it in Chat or Brain, in the list of models under "Built-in model". Engine: Strata {state.version}.</p></div><span className={`tag ${state.phase === 'ready' ? 'allowed' : state.phase === 'failed' ? 'not_allowed' : ''}`}>{name}</span></header>
       {working && state.phase !== 'stopping' ? <Progress state={state} /> : state.phase === 'failed' ? <p className="error" role="alert">{state.text}</p> : <><p>{about}</p>{state.text && <p className="warn" role="status">{state.text}</p>}</>}
       {state.lowered && <p className="warn">Memory was short, so it runs with lower settings. It may remember less of a long conversation, or be slower.</p>}
       <div className="row">
@@ -148,18 +194,18 @@ function Installed({ state }: { state: StrataState }) {
         </select>
         <span className="hint">It loads again with your next message. It always stays while Brain works on a task.</span></label>
       <dl className="facts"><div><dt>Model files</dt><dd className="mono">{state.folder}</dd></div><div><dt>They belong to</dt><dd>{state.own ? 'Zorqel' : 'You. Zorqel only reads them.'}</dd></div></dl>
-      {removing && <Remove state={state} onClose={() => setRemoving(false)} onYes={(files) => void run(() => call('strata.remove', { files }))} />}
+      {removing && <Remove title="Delete the model on this PC" last={state.installed.length < 2} own={state.own} onClose={() => setRemoving(false)} onYes={(files) => void run(() => call('strata.remove', { files, id: state.id }))} />}
     </section>
   )
 }
 
-function Remove({ state, onYes, onClose }: { state: StrataState; onYes: (files: boolean) => void; onClose: () => void }) {
+function Remove({ title, last, own, cancel = 'Cancel', onYes, onClose }: { title: string; /** No other model is left then. */ last: boolean; own: boolean; cancel?: string; onYes: (files: boolean) => void; onClose: () => void }) {
   const [files, setFiles] = useState(true)
   return (
-    <Dialog title={state.version ? 'Delete the model on this PC' : 'Cancel the installation'} onClose={onClose}>
-      <p>This deletes the engine with everything it wrote. Your chats and projects stay.</p>
-      {state.own ? <label className="check"><input type="checkbox" checked={files} onChange={(e) => setFiles(e.target.checked)} /> Also delete the model files that Zorqel downloaded</label> : <p className="hint">Your own model files stay.</p>}
-      <footer><button type="button" data-focus onClick={onClose}>{state.version ? 'Cancel' : 'Back'}</button><button type="button" className="danger" onClick={() => { onYes(files); onClose() }}>Delete</button></footer>
+    <Dialog title={title} onClose={onClose}>
+      <p>{last ? 'This deletes the engine with everything it wrote.' : 'This deletes what the engine prepared for this model. Your other models stay.'} Your chats and projects stay.</p>
+      {own ? <label className="check"><input type="checkbox" checked={files} onChange={(e) => setFiles(e.target.checked)} /> Also delete the model files that Zorqel downloaded</label> : <p className="hint">Your own model files stay.</p>}
+      <footer><button type="button" data-focus onClick={onClose}>{cancel}</button><button type="button" className="danger" onClick={() => { onYes(files); onClose() }}>Delete</button></footer>
     </Dialog>
   )
 }
