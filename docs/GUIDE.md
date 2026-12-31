@@ -331,12 +331,13 @@ This is optional. If you have a server of your own, nothing changes for you.
 Open **Settings > Models**. Zorqel looks at your graphics card, its driver, the processor, the memory and the disk, and says **Runs well**, **Will be slow** or **Too big**. "Not tested" means that nobody has run it with Zorqel on such a card.
 
 1. Choose where the model goes. The engine always stays on the Windows drive. If you already have exactly the same model files, choose **Use files that I already have**.
-2. Press **Install**. You see the sizes, folders and licences before. The engine is about 1 GB, the model 32 GB.
+2. Press **Install**. You see the sizes, folders and licences before. The engine is about 1 GB, the model 32 GB, and its part for pictures 0.9 GB.
 3. You can pause the download and go on later, also after a restart.
 
 The engine comes first. With an AMD card, it says whether it can use the card before the model is downloaded. At the end, Zorqel tests one answer and one tool call. Then the model is in the lists of Chat and Brain.
 
 - **Memory:** the model leaves the graphics card after 15 minutes without use, and loads again with the next message. That takes about half a minute. You can change the time.
+- **Pictures:** the model sees them in Chat and in Brain. The graphics card reads them, which takes some of its memory. You can turn this off under Load settings.
 - **Load settings:** context, drafting, pictures and more. "Recommended" is a good start. If settings do not fit, one button brings back the last ones that worked.
 - **Speed test:** measures your PC with the settings you use now.
 - **Monitor:** speed, context, graphics memory, temperature. "Not available" means that the engine does not say it.

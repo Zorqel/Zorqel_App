@@ -17,7 +17,7 @@ Zorqel is free and open source (MIT). There is no account, no subscription and n
 | | |
 |---|---|
 | **Any model** | llama.cpp, LM Studio, Ollama and other OpenAI-compatible servers. Anthropic, OpenAI, Google Gemini, DeepSeek, Mistral and OpenRouter with your own key. |
-| **Built-in local model** | Zorqel can install and run Qwen4 35B A3B itself, with the engine [Strata](https://github.com/Niko1221/Strata). After the download it works without internet. You can share it with your own devices, protected by a key. |
+| **Built-in local model** | Zorqel can install and run Qwen4 35B A3B itself, with the engine [Strata](https://github.com/Niko1221/Strata). It can see pictures, and after the download it works without internet. You can share it with your own devices, protected by a key. |
 | **You decide** | Before new work, Zorqel asks what the task leaves open, such as the programming language. A refusal with a reason holds for the whole task. |
 | **Tests in a sandbox** | Everything the model starts runs in a sandbox of Windows. Games, programs and websites are started unseen, used with keys and clicks, and checked point by point. |
 | **Rescue mode** | Zorqel notices when the model is stuck: the same error again and again, no progress, endless thinking. Only then it asks the rescue model, once, for a new approach. |
@@ -37,7 +37,7 @@ The replies in these pictures are scripted, so that they show no private data. T
 |---|---|
 | **Chat, and Brain that only writes files** | Windows 10 or 11, 64-bit Intel or AMD |
 | **Brain that also runs and tests its work** | **Windows 11, version 24H2 or newer, with current updates.** Home is enough. |
-| **Space** | About 1 GB. With the built-in model, about 37 GB more |
+| **Space** | About 1 GB. With the built-in model, about 38 GB more |
 | **A model** | The built-in one, your own server, or an API key. For Brain, one that supports tools, with 16,000 tokens of context or more. |
 
 **For the built-in model** (optional), Zorqel checks your PC first and says whether the model runs well:

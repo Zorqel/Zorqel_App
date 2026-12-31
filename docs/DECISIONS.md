@@ -739,3 +739,12 @@ Tested with invented PCs, and the question to Windows on two real parts: the lap
 - README, guide, privacy page, security policy, notices and changes describe the built-in model. The version is 0.2.0-beta.
 - **Clicks in tested programs hit the wrong place now and then.** The movement and the click are two messages. When the program woke up between them, Windows told it that the real mouse is elsewhere, and the click counted there. Its window thread now stands still while both are placed. The test for it failed in 2 of 5 runs before and in none of 10 after. This was in 0.1.1-beta too.
 - **Expectations of tests that changed with the app:** an error inside an answer of an own server is worded as for an own server (D45), the engine is downloaded before the model, and a refused file of the user must cause no download at all.
+
+## D50. Pictures are on by default (2026-12-31)
+
+The owner wanted this. It replaces "off by default" in D46.
+
+- "Recommended" now means that the graphics card reads pictures. Their part (0.84 GB) belongs to the installation, and its size is shown before. A file that is already next to the model is used, but only with the right checksum.
+- When memory is short, the processor reads them, before drafting is given up. The page says so.
+- When only this part cannot be downloaded, the model is installed without it, and the page says why there are no pictures. Zorqel does not download it by itself at a later start.
+- **Not measured yet:** how much graphics memory it takes with the recommended context, and whether answers get slower. On the real card it ran only with a smaller context (D46).

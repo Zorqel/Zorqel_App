@@ -31,7 +31,7 @@ Commands are in [CONTRIBUTING.md](../CONTRIBUTING.md). The reasons behind everyt
 - The GitHub tool, which needs a token.
 - A PC without Git for Windows, very large projects, and screen readers.
 - An AMD driver or a processor that is really too old. The check was tested with invented ones (D48).
-- Strata on other graphics cards. Its newer draft layer, and drafting in very long conversations.
+- Strata on other graphics cards. The built-in model with pictures at the recommended context: memory and speed. Its newer draft layer, and drafting in very long conversations.
 - The built-in model: the whole download of 32 GB, a real second version to go back from, lower settings after a real lack of memory, a really full disk, another drive, and the installed app with its uninstaller. The tests use a fake engine for most of these.
 - Sharing and its monitor: a second device, the question of the Windows firewall, Tailscale, a PC that goes to sleep, and "Start with Windows", which only the installed app has. The tests stay on one PC.
 
