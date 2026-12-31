@@ -11,7 +11,7 @@
 | Sandbox: in Brain with the visual test (D30 to D34), setup (D35), final tests (D37), own desktop (D38) | Done |
 | Public release 0.1.0-beta | Done |
 | 0.1.1-beta: first reports, packages, error log, updates (D39) | Done |
-| 0.2.0-beta: built-in local models with Strata (D40, SPEC 4.1, 4.2 and 8) | Step 1 of 6 is done: it works (D41). Waiting for the owner's approval |
+| 0.2.0-beta: built-in local models with Strata (D40, SPEC 4.1, 4.2 and 8) | Step 1 of 6 is done and approved (D41). Next: the plan for step 2, the engine |
 
 Commands are in [CONTRIBUTING.md](../CONTRIBUTING.md). The reasons behind everything are in [DECISIONS.md](DECISIONS.md).
 
