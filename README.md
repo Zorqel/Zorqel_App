@@ -5,6 +5,7 @@ A free Windows app where a model on your own PC does the work. When it is stuck,
 ![Zorqel Brain with a finished task](docs/images/brain-result.png)
 
 - **Zorqel Chat**: talk to any connected model, local or cloud. With files, projects, search and tools.
+- **A model on your PC with one click**: new in this beta, for graphics cards with 16 GB. Your other devices can use it too.
 - **Zorqel Brain**: a coding agent for a folder on your PC. It writes the code, tests it in a sandbox, looks at the result and shows you pictures of it.
 
 Zorqel is free and open source (MIT). There is no account, no subscription and no telemetry of its own. You bring your own local model or API key.
@@ -16,6 +17,7 @@ Zorqel is free and open source (MIT). There is no account, no subscription and n
 | | |
 |---|---|
 | **Any model** | llama.cpp, LM Studio, Ollama and other OpenAI-compatible servers. Anthropic, OpenAI, Google Gemini, DeepSeek, Mistral and OpenRouter with your own key. |
+| **Built-in local model** | Zorqel can install and run Qwen4 35B A3B itself, with the engine [Strata](https://github.com/Niko1221/Strata). After the download it works without internet. You can share it with your own devices, protected by a key. |
 | **You decide** | Before new work, Zorqel asks what the task leaves open, such as the programming language. A refusal with a reason holds for the whole task. |
 | **Tests in a sandbox** | Everything the model starts runs in a sandbox of Windows. Games, programs and websites are started unseen, used with keys and clicks, and checked point by point. |
 | **Rescue mode** | Zorqel notices when the model is stuck: the same error again and again, no progress, endless thinking. Only then it asks the rescue model, once, for a new approach. |
@@ -35,21 +37,32 @@ The replies in these pictures are scripted, so that they show no private data. T
 |---|---|
 | **Chat, and Brain that only writes files** | Windows 10 or 11, 64-bit Intel or AMD |
 | **Brain that also runs and tests its work** | **Windows 11, version 24H2 or newer, with current updates.** Home is enough. |
-| **Space** | About 1 GB |
-| **A model** | Your own server, or an API key. For Brain, one that supports tools, with 16,000 tokens of context or more. |
+| **Space** | About 1 GB. With the built-in model, about 37 GB more |
+| **A model** | The built-in one, your own server, or an API key. For Brain, one that supports tools, with 16,000 tokens of context or more. |
+
+**For the built-in model** (optional), Zorqel checks your PC first and says whether the model runs well:
+
+| Graphics card | State |
+|---|---|
+| AMD Radeon RX 7800 XT, 16 GB, with 32 GB of memory | Tested |
+| Other AMD Radeon RX 6600 to 9000 cards | Not tested. With less than 16 GB, or less than 32 GB of memory, it will be slow or too big |
+| NVIDIA RTX and GTX 10 or 16 | **Not tested** |
+| Intel | Not supported yet |
+
+The processor needs AVX2, which Intel Core has since about 2013 and AMD Ryzen always had.
 
 Without the sandbox, Brain can write files but never runs anything. Zorqel then says what is missing and never runs a command outside instead. Python, Node.js and Git are offered when a project needs them, and only installed after you say yes.
 
 ## Install
 
-1. Download `Zorqel-Setup-0.1.1-beta.exe` from the Releases page.
+1. Download `Zorqel-Setup-0.2.0-beta.exe` from the Releases page.
 2. Windows will probably warn you: "Windows protected your PC". The installer has no paid signature. Compare its SHA-256 with the one on the release page:
    ```powershell
-   Get-FileHash .\Zorqel-Setup-0.1.1-beta.exe
+   Get-FileHash .\Zorqel-Setup-0.2.0-beta.exe
    ```
    If it matches, choose **More info**, then **Run anyway**.
    On PCs where **Smart App Control** is on, Windows can block unsigned programs without this choice. Do not turn it off only for Zorqel.
-3. Open Zorqel, choose **Open settings**, and add a connection.
+3. Open Zorqel, choose **Open settings**, and add a connection. For the built-in model, open **Models** there.
 
 **[Read the full guide](docs/GUIDE.md)**
 
@@ -103,7 +116,8 @@ We read the official terms of the providers on 28 December 2026 with this in min
 - **Removing secrets is not perfect.** Zorqel skips `.env` files and keys, and removes secrets it recognises before a cloud call.
 - **Small models struggle** with hard coding tasks.
 - **Windows only.** Nothing syncs between PCs.
-- **Tested by one person** on one laptop with Windows 11 Pro, a local model, Google Gemini, OpenAI and DeepSeek. Windows Home, a new Windows without developer tools, Anthropic, Mistral and OpenRouter have not been tried yet.
+- **The built-in model is new.** It ran on one graphics card, and there is only one model. Strata is a young project too, and nobody has checked it independently.
+- **Tested by one person** on a laptop with Windows 11 Pro and a PC with Windows 11 Home and an RX 7800 XT, a local model, Google Gemini, OpenAI and DeepSeek. A new Windows without developer tools, Anthropic, Mistral and OpenRouter have not been tried yet.
 
 ## Privacy, security, help
 
@@ -122,6 +136,7 @@ Zorqel would not exist without the work of others. The most important parts:
 | [OpenCode](https://github.com/anomalyco/opencode) | The engine that plans, reads and edits files in Brain. Included unmodified as a program of its own. | The OpenCode project | MIT |
 | [Microsoft Execution Containers (MXC)](https://github.com/microsoft/mxc) | The sandbox. Included unmodified. | Microsoft | MIT |
 | [Electron](https://github.com/electron/electron) | The window and the browser inside it | OpenJS Foundation and contributors | MIT |
+| [Strata](https://github.com/Niko1221/Strata) | The engine of the built-in model. Not included: it is downloaded when you install the model. | The Strata project | MIT |
 
 All other packages and their full licence texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

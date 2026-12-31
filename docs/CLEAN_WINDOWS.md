@@ -18,7 +18,7 @@ You need Windows 11 Pro, 64 GB of free disk space and about 8 GB of memory to sp
 
 ## B. The test (about 20 minutes)
 
-Copy `Zorqel-Setup-0.1.1-beta.exe` into the machine. Copy and paste works in the window of the machine.
+Copy `Zorqel-Setup-0.2.0-beta.exe` into the machine. Copy and paste works in the window of the machine.
 
 | | Do this | This should happen |
 |---|---|---|

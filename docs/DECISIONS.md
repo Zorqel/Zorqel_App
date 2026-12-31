@@ -724,8 +724,18 @@ Back on the laptop. The owner approved the changes of `SPEC.md` in the first tab
 
 **AMD driver.** Strata's signed list names an oldest driver for NVIDIA and none for AMD, and no official number was found from AMD. So Zorqel does not refuse an AMD driver. An older one than 32.0.32031.5009, the one of step 1, gets a warning. A card that runs with Windows' basic driver is told to install a real one.
 
-**What this cannot do:** say for sure that an AMD driver works. Strata has a small program that asks the card (`strata-device.exe --list-devices`), but it comes with the engine, and Zorqel downloads the model first. Its set-up runs it, so a bad driver is found, but only after the 32 GB.
+**What this cannot do:** say for sure that an AMD driver works. D49 adds that.
 
 Tested with invented PCs, and the question to Windows on two real parts: the laptop's processor, which has AVX2, and its list of graphics cards. An old driver and an old processor were not tried for real.
 
 **The known mistake of D47 is repaired.** After "Save and reload" the page said "Ready" until the old engine had ended, and Delete was refused. A new test proved the cause before the repair. The window test that failed because of it was not changed.
+
+## D49. Final tests, the part on the laptop (2026-12-31)
+
+- **The engine is downloaded before the model,** and its own program (`strata-device.exe --list-devices`) says whether it can use the AMD card. For this model, Strata's set-up uses that answer only to number the cards, and goes on when there is none (read in its source at 0.2.47). So a bad driver would have shown up only at the first start, after 32 GB. Zorqel stops only when the answer is clear. Model files that the user already has are still checked first, because that costs no download. **Not tried with the real program yet,** only with the lines from its source.
+- **A sign of life while another device waits.** Cloudflare ends a request that gets no answer for 125 seconds. Loading the model and reading a long text can take that long together. Zorqel now sends a comment every 15 seconds until the first word. An error after that comes as a part of the answer, which Zorqel understands.
+- **A tunnel of the user's own is allowed.** The owner has one, so Tailscale is not part of the tests. Zorqel still makes none and opens no ports. Behind a tunnel, all devices have one address. Wrong keys from there slow each other down, but the right key never waits.
+- **`scripts/share-check.mjs`** proves from another device that nothing answers without the key, and only the shared pages with it. It asks for the key and never shows it.
+- README, guide, privacy page, security policy, notices and changes describe the built-in model. The version is 0.2.0-beta.
+- **Clicks in tested programs hit the wrong place now and then.** The movement and the click are two messages. When the program woke up between them, Windows told it that the real mouse is elsewhere, and the click counted there. Its window thread now stands still while both are placed. The test for it failed in 2 of 5 runs before and in none of 10 after. This was in 0.1.1-beta too.
+- **Expectations of tests that changed with the app:** an error inside an answer of an own server is worded as for an own server (D45), the engine is downloaded before the model, and a refused file of the user must cause no download at all.

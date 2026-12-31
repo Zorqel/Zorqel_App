@@ -16,6 +16,15 @@ Everything is in `%APPDATA%\Zorqel`:
 | Packages and temporary files of each project | `data\sandbox` |
 | Python, Node.js and Git, if you let Zorqel get them | `data\tools` |
 
+If you install the built-in model, there is a second folder, `%LOCALAPPDATA%\Zorqel`, because it is large:
+
+| What | Where |
+|---|---|
+| The engine, its settings and its log | `s` |
+| The model, unless you chose another drive | `models` |
+
+The engine writes no conversations to the disk, and we found none in its log. **Delete** on the Models page removes the engine and its log, and the model files that Zorqel downloaded. Files that you already had are only read and never deleted.
+
 Encryption protects the keys from other users of the PC. It does not protect them from harmful software that runs under your own account. The other files are not encrypted.
 
 An update that changes the database first makes a copy next to it (`zorqel.db.before-v…`). You can delete it when the new version works.
@@ -32,7 +41,9 @@ An update that changes the database first makes a copy next to it (`zorqel.db.be
 | A command installs packages, and you allow it | The names of the packages | The site of that package system, such as npm or PyPI |
 | You let Zorqel get Python, Node.js or Git | A download request | python.org, nodejs.org or GitHub |
 | You open the set-up of a local model | Your key and the prompt you type there, to count its tokens | Your own server |
-| You share the model on this PC, and another device of yours uses it | The answers to that device, and how the model and the memory of this PC are doing. Its messages reach this PC, and Zorqel does not store them. The home network does not encrypt this, Tailscale does | The devices that have your key |
+| You install the built-in model | Download requests. The two sites see your internet address | GitHub for the engine, Hugging Face for the model |
+| You use the built-in model | Nothing. The engine is started so that it does not use the internet | Nobody |
+| You share the model on this PC, and another device of yours uses it | The answers to that device, and how the model and the memory of this PC are doing. Its messages reach this PC, and Zorqel does not store them. The home network does not encrypt this, Tailscale does. If you put a tunnel of your own in between, its provider may be able to read it | The devices that have your key |
 | You press Test or Refresh models | Your key | That provider |
 | Once a day, unless you turn it off, and when you press **Look for updates** | A request for the newest version of Zorqel. GitHub sees your internet address, as every web site does. Not which version you have, and nothing about you | GitHub |
 | You press Download for an update | A download request | GitHub |

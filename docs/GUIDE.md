@@ -17,6 +17,8 @@
 15. [Your data: back up, move, remove](#15-your-data-back-up-move-remove)
 16. [The sandbox and the setup](#16-the-sandbox-and-the-setup)
 17. [Step mode and hand over](#17-step-mode-and-hand-over)
+18. [A model that Zorqel runs itself](#18-a-model-that-zorqel-runs-itself)
+19. [Using that model from another device](#19-using-that-model-from-another-device)
 
 The replies in the pictures are scripted examples.
 
@@ -277,6 +279,8 @@ Every task you start counts, also stopped ones. With few tasks, the percentages 
 | "No room for this cloud call" | Raise the limit in **Settings > Brain**, or wait until tomorrow. |
 | The model writes tool calls as text, or does nothing | It may not support tools, or the server needs an option for it. An older llama.cpp needs `--jinja`. |
 | The conversation is too long | Start a new task or chat, turn off tools you do not need, or give the server a larger context. |
+| The built-in model does not start | Read the message on **Settings > Models**. Close other programs that use the graphics card, or go back to the last settings that worked. With an AMD card, get the newest driver. |
+| Another device cannot reach the shared model | Is that PC on and awake, and does its Models page say that sharing is on? Did you allow Zorqel when Windows asked about the network? Did the address change? |
 | Something went wrong and you want to report it | Press **Export error logs** at the right side of the task, and add the file to an [issue on GitHub](https://github.com/Zorqel/Zorqel_App/issues). It contains errors only: no messages, file names, code, addresses or keys. **Export** at the top saves the whole task instead, with everything in it. |
 | Every step of a local model takes minutes | Look at the log. "Read before" should be close to "in". If not, the server reads the whole conversation again, for example because several programs share it. |
 | A task is slow to start | A local server may still be loading the model. |
@@ -287,7 +291,7 @@ Every task you start counts, also stopped ones. With few tasks, the percentages 
 
 ## 15. Your data: back up, move, remove
 
-Everything is in `%APPDATA%\Zorqel`.
+Everything is in `%APPDATA%\Zorqel`. Only the built-in model and its engine are in `%LOCALAPPDATA%\Zorqel`, because they are large. You do not have to back them up.
 
 - **Back up:** close Zorqel and copy the folder.
 - **Move to another PC:** chats, tasks and notes move with the folder. Keys do not, because they are encrypted for your Windows account. Enter them again.
@@ -319,3 +323,47 @@ For hard tasks, turn on **Step mode** with the same button and choose a planner,
 - The next step starts only when the test passed with the final files. What the model says does not count.
 - After two failed tries, the task pauses. You can **hand over** only this step to a stronger model, let it try again with a hint, or stop. After the step, the main model goes on.
 - After a hand over, the stronger model suggests a note about what the main model missed.
+
+## 18. A model that Zorqel runs itself
+
+This is optional. If you have a server of your own, nothing changes for you.
+
+Open **Settings > Models**. Zorqel looks at your graphics card, its driver, the processor, the memory and the disk, and says **Runs well**, **Will be slow** or **Too big**. "Not tested" means that nobody has run it with Zorqel on such a card.
+
+1. Choose where the model goes. The engine always stays on the Windows drive. If you already have exactly the same model files, choose **Use files that I already have**.
+2. Press **Install**. You see the sizes, folders and licences before. The engine is about 1 GB, the model 32 GB.
+3. You can pause the download and go on later, also after a restart.
+
+The engine comes first. With an AMD card, it says whether it can use the card before the model is downloaded. At the end, Zorqel tests one answer and one tool call. Then the model is in the lists of Chat and Brain.
+
+- **Memory:** the model leaves the graphics card after 15 minutes without use, and loads again with the next message. That takes about half a minute. You can change the time.
+- **Load settings:** context, drafting, pictures and more. "Recommended" is a good start. If settings do not fit, one button brings back the last ones that worked.
+- **Speed test:** measures your PC with the settings you use now.
+- **Monitor:** speed, context, graphics memory, temperature. "Not available" means that the engine does not say it.
+- **Delete** removes the engine, and the model files that Zorqel downloaded. Your own files stay.
+
+## 19. Using that model from another device
+
+**On the PC with the model:** open **Settings > Models**, choose your network under **Share this model**, and press **Turn on sharing**. Windows may ask whether Zorqel may use the network. Allow it for the kind of network you are in, otherwise nobody reaches it. Then copy the address and the key.
+
+**On the other device:** in Zorqel, **Settings > Connections > Add connection > Local or custom server**, with this address and key. Other programs for OpenAI-compatible servers work too.
+
+Other devices reach the model and its monitor, and nothing else: no chats, files, tools or settings.
+
+- While sharing is on, closing the window keeps Zorqel next to the clock. **Quit** there ends it.
+- **Keep this PC awake** and **Start with Windows** are off until you turn them on. A PC that sleeps does not answer.
+- The router can give the PC a new address. Zorqel then says so. Most routers can keep the address the same.
+
+**In another network.** Zorqel opens no router ports and makes no tunnel. [Tailscale](https://tailscale.com) is the simplest safe way: install it on both devices, and choose it as the network.
+
+If you already have a tunnel of your own, such as Cloudflare Tunnel, let it send to the address and port that Zorqel shows, and enter the tunnel's address with `/v1` at the end on the other device. Three things to know:
+
+- The address may be reachable from the whole internet, and only the key protects the model. Use the random key.
+- The provider of the tunnel may be able to read the messages.
+- All devices behind it look like one device in the list.
+
+**To check it yourself**, run this from the other device in a copy of the source code. It asks for the key and tries every page:
+
+```powershell
+node scripts/share-check.mjs https://your-address/v1
+```
