@@ -590,3 +590,21 @@ Strata 0.2.47 (engine 0.1.99) as a separate copy, on Windows 11 Home with a Rade
 - "version data can be read": only with administrator rights, because Git then sees another owner of the folder. It passes without them.
 - "no way into the network": a mistake in the test. Newer Python versions show the program line in their error message, and the test looks for a word in it. With a word that cannot be shown that way, it passes, so the connection was blocked. The test needs a fix.
 - "clicks where the model points": fails every time here. Zorqel reports an empty picture, and the window of this test is empty. Why it passed on the other PC is not known.
+
+## D42. Strata, step 2: the engine inside Zorqel (2026-12-31)
+
+Built without a page, so nothing of it is visible yet. The page and the download of the model are step 3.
+
+- **Only a tested version.** Zorqel knows the checksum of the list of packages and the project's public key. Both must be right, then the checksum of each package. A new Strata needs a new Zorqel.
+- **One folder for each version,** in the local (not roaming) user data, with everything that version writes. It is about 2.3 GB. That makes going back a change of one line, and removing is complete. The path must be short, because Strata's own reach 198 letters.
+- **Strata prepares itself:** `setup.py --no-start` with the packages from a local folder. It needs `STRATA_CONTROL_INSTALL=1`, otherwise it looks for `pip`. Its usual ways to the internet lead nowhere.
+- **The key** goes to Strata in its environment (`STRATA_API_KEY`), not in the profile. So it is never on the disk. Zorqel refuses an engine that answers without it.
+- **Installed only when it works.** After the first start, one answer and one tool call must succeed. Until then the version before stays in use.
+- **Too little memory:** three lower steps (more graphics memory left free, then a context of 65,536 and 32,768). What worked is remembered.
+- **Thinking:** Strata takes a limit only at the start of a request, so Brain sends the size of one thinking part each time.
+- **What a PC can do:** only a card with 16 GB and a PC with 32 GB were measured. The other limits are careful estimates, and every card except the RX 7800 XT is "not tested". Intel cards are left out for now.
+- **Not in this step:** unloading after an idle time (step 3, with its setting).
+
+**On the real card,** without administrator rights: installing from the packages of step 1 and the first start took 174 s, a later start 34 to 35 s, a stop 0.5 s. A thinking limit of 200 tokens held, and the model still answered. One small Brain task was done in 31 s, with its own tests passing. After a hard crash of the program that started it, everything was gone within 1.5 s. It had no connection to other computers. One run each, so these are hints.
+
+**The two failing tests of D41 are repaired.** Both were mistakes in the tests. One looked for a word that newer Python shows in its error message. The other used a window that was really empty.

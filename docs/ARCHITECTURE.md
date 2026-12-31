@@ -39,6 +39,14 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 | `chats.ts` | Chat |
 | `mcp.ts`, `presets.ts` | Tool servers and the ready-made list |
 
+| `src/main/strata/` | Job |
+|---|---|
+| `release.ts` | The tested version of Strata, its signed list of packages |
+| `download.ts` | Large downloads that go on later, with a checksum |
+| `hardware.ts` | What this PC has, and how the model will run |
+| `strata.ts` | Installs, starts, stops and goes back. The only code that runs Strata |
+| `connect.ts` | Makes the built-in model one of Zorqel's models |
+
 | `src/main/brain/` | Job |
 |---|---|
 | `brain.ts` | Projects, tasks, approvals, and the order in which things may happen |
@@ -66,6 +74,8 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 
 **Programs run in the sandbox.** `sandbox/sandbox.ts` builds the rules for each command, and `sandbox/helper.mjs` starts it with Microsoft's MXC in a process of its own with limits. `gate.ts` is the only way to allowed web sites. `trial.ts` tries out finished work: `relay.ts` and `site.ts` reach the program or its website without a network, `sandbox/Stage.cs` takes pictures and sends keys, `sandbox/Desk.cs` puts every program on a desktop of its own, and `sandbox/Guard.cs` hides what goes back to the normal one and keeps the test silent. `tryouts.ts` keeps the results, `downloads.ts` gets files from the internet. Keys, models and the engine stay outside. See D30 to D38.
 
+**The built-in engine stays in its place.** Strata runs in its own process, with a folder of its own as its user folder and nothing of the user's environment. Its list of packages must have the tested checksum and the right signature. It listens on 127.0.0.1 with a key that is new for each start and is only in memory. Zorqel ends only the process it started, and the engine ends itself when Zorqel is gone. See D41 and D42.
+
 **The two models never talk.** `rescue.ts` writes the report from records, holds the 300 words, and composes the message. `brain.ts` pauses the main model after its running step, starts a new conversation, and watches the failing command. Only that command, or a verified result, marks a problem as solved.
 
 **Tool servers in Brain.** OpenCode only knows a stand-in tool. The model endpoint swaps it for the real tools, and Zorqel asks, runs them and puts the result in place.
@@ -92,5 +102,6 @@ The fake server plays normal replies, tool calls, loops, broken output, slow str
 |---|---|
 | Commands could damage files or send data | They run in the sandbox. Risky steps still ask. Outside the sandbox only after a question each time |
 | OpenCode changes quickly | Exact version and checksum, one adapter, tests against the real program |
+| Strata is young and changes quickly | One tested version, signature and checksum, an earlier version to go back to, one place in the code |
 | Tool servers are programs by others | Off by default, fixed versions, shown before the first start |
 | Provider terms change | [PROVIDER_TERMS.md](PROVIDER_TERMS.md) names the date of each |
