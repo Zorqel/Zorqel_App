@@ -2,7 +2,7 @@ import { appendFileSync, createReadStream, existsSync, readFileSync, statSync } 
 import path from 'node:path'
 import { Readable } from 'node:stream'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { BUILT_IN } from '../src/main/connections'
+import { BUILT_IN } from '../src/shared/types'
 import { connectStrata } from '../src/main/strata/connect'
 import { Strata } from '../src/main/strata/strata'
 import { brainKit } from './brain-kit'
@@ -38,7 +38,7 @@ describe.skipIf(!model || !home)('Strata on this PC', () => {
 
   it('says what this PC can do, installs and answers', async () => {
     note({ verdict: await s.check() })
-    if (!s.state().version) await timed('install and first start', () => s.install(model!)).catch((e) => { note({ failed: (e as Error).message, log: s.lines().slice(-30) }); throw e })
+    if (!s.state().version) await timed('install and first start', () => s.install({ folder: model!, reuse: true })).catch((e) => { note({ failed: (e as Error).message, log: s.lines().slice(-30) }); throw e })
     else await timed('start', () => s.start())
     const m = k.app.connections.model(ref())
     note({ state: s.state(), tools: m.tools, images: m.images, reasoning: m.reasoning, contextSize: m.contextSize, contextLive: m.contextLive })

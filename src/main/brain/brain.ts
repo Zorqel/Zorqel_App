@@ -270,6 +270,8 @@ export class Brain {
   tasks(): Task[] { return this.db.all('SELECT * FROM tasks ORDER BY updated_at DESC').map((r) => this.toTask(r)) }
   steps(id: string): Step[] { return this.db.all('SELECT * FROM task_steps WHERE task_id = ? ORDER BY id', id).map((r) => ({ ...(this.run?.live.get(r.id) ?? { id: r.id, at: r.at, ...JSON.parse(r.body) }) })) }
   isRunning(): boolean { return this.run !== null }
+  /** Says when the PC has too little memory left to try out a program next to the built-in model. */
+  room: () => Promise<{ text: string; stop: boolean } | null> = async () => null
 
   start(input: Payload<'brain.start'>): Task {
     const project = this.ready(input)
@@ -586,6 +588,7 @@ export class Brain {
       const before = this.learning.tests(id, run.checkpoint.versions((await run.checkpoint.changes()).map((c) => c.file))).state
       run.detector.testsRan = before !== 'none'
       run.detector.testsPassed = before === 'passed'
+      await this.connections.wake(modelRef, run.abort.signal).catch((e) => { stopped(); throw e })
       await this.connections.readContext(modelRef)
       stopped()
       if (!(await this.sandboxed())) this.addStep(id, { kind: 'note', level: 'error', text: `Zorqel cannot run anything now, because its test room is not available. ${this.sandbox?.status.reason ?? ''} The model can still write files.` })
@@ -1086,6 +1089,7 @@ export class Brain {
   private async freshContext(run: Run, modelRef: string): Promise<void> {
     const old = run.session
     await this.closeTrial(run)
+    await this.connections.wake(modelRef, run.abort.signal)
     await this.connections.readContext(modelRef)
     await this.startEngine(modelRef)
     const { session } = await this.engine.open(run.folder, null, this.row(run.task).title)
@@ -1801,6 +1805,10 @@ export class Brain {
       const missing = isPage(command) ? null : await this.bring(run, call, command)
       if (over()) return
       if (missing) return answer(missing, {}, true)
+      const tight = await this.room()
+      if (over()) return
+      if (tight) this.addStep(run.task, { kind: 'note', level: tight.stop ? 'error' : 'info', text: tight.text })
+      if (tight?.stop) return answer(`The test was not started. ${tight.text} Do not try it again now. Finish the files, and tell the user what is still to be tested.`, {}, true)
       const id = this.tryouts.begin(run.task, command, checks)
       try {
         const { trial, report } = await Trial.start(this.sandbox!, this.newPage, { id: run.project, folder: run.folder }, command, signal)

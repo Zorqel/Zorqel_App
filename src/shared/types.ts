@@ -4,6 +4,10 @@ export const PROVIDER_TYPES = ['anthropic', 'openai', 'gemini', 'deepseek', 'mis
 export type ProviderType = (typeof PROVIDER_TYPES)[number]
 export type Tri = 'yes' | 'no' | 'unknown'
 
+/** The connection of the model that Zorqel runs itself. */
+export const BUILT_IN = 'built-in'
+export type SettingsTab = 'Connections' | 'Local models' | 'Tools' | 'Brain' | 'Sandbox' | 'General'
+
 export interface Connection {
   id: string
   name: string
@@ -154,7 +158,45 @@ export interface Settings { theme: 'system' | 'light' | 'dark'; defaultModel: st
 
 export interface TestResult { ok: boolean; message: string; modelCount?: number; /** How long the server took to answer. */ ms?: number }
 
+/** paused: the installation can go on. asleep: loads by itself with the next message. */
+export type StrataPhase = 'none' | 'paused' | 'installing' | 'stopped' | 'asleep' | 'starting' | 'ready' | 'stopping' | 'failed'
+/** The model that Zorqel runs itself. */
+export interface StrataState {
+  phase: StrataPhase; /** Of the model. */ name: string; version: string | null
+  /** The version to go back to. */
+  previous: string | null
+  /** A tested version that is newer than the installed one. */
+  newer: string | null
+  /** What it does now, or why it failed. */
+  text: string; done: number; total: number
+  /** Seconds, as far as that can be said. */
+  left: number | null
+  /** Memory was short, so it runs with less. */
+  lowered: boolean
+  /** Where the model's files are, and whether Zorqel downloaded them. */
+  folder: string | null; own: boolean
+  /** Unloads after so many minutes without use. 0: never. */
+  idleMinutes: number
+}
+export type Level = 'well' | 'slow' | 'too_big' | 'unsupported'
+export interface StrataPart { name: string; by: string; licence: string; page: string; /** Bytes that are still to be downloaded. null: not known for this PC. */ size: number | null }
+/** Everything the user sees before the installation. */
+export interface StrataOffer {
+  level: Level
+  /** Somebody ran Zorqel with it on such a card. */
+  tested: boolean
+  reason: string
+  /** Why it cannot be installed there: the disk is too full, or the path too long. */
+  problem: string | null
+  model: StrataPart; engine: StrataPart
+  /** Where the model goes. */
+  folder: string
+  /** Where the engine goes, and the bytes it needs there. */
+  home: string; needs: number
+}
+
 export type AppEvent =
+  | { type: 'strata'; state: StrataState }
   | { type: 'message'; message: Message }
   /** at is where this piece starts, so a piece that arrives twice or late cannot damage the text. */
   | { type: 'delta'; chatId: string; messageId: string; kind: 'text' | 'reasoning'; at: number; text: string }

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { ServerInfo } from './setup'
 import { PROVIDER_TYPES } from './types'
-import type { AttachmentInfo, BrainProject, Chat, Connection, FileDiff, McpPreset, McpServer, Message, Model, Panel, Progress, Project, ProjectNote, ResetPreview, SandboxStatus, SearchHit, Settings, SetupState, StartCheck, Step, Task, TestResult, UndoResult, UpdateState } from './types'
+import type { AttachmentInfo, BrainProject, Chat, Connection, FileDiff, McpPreset, McpServer, Message, Model, Panel, Progress, Project, ProjectNote, ResetPreview, SandboxStatus, SearchHit, Settings, SetupState, StartCheck, Step, StrataOffer, StrataState, Task, TestResult, UndoResult, UpdateState } from './types'
 
 const id = z.string().min(1).max(100)
 const text = z.string().max(4_000_000)
@@ -21,6 +21,8 @@ const setup = z.object({
 })
 
 /** Every message the interface may send. Anything that does not match is rejected in the main process. */
+/** folder: where the model goes or is. null: Zorqel's own place. reuse: the files are there already and are only read. */
+const place = z.object({ folder: z.string().min(1).max(1000).nullable(), reuse: z.boolean() })
 const taskType = z.enum(['fix', 'feature', 'refactor', 'tests', 'docs', 'other'])
 
 const period = z.enum(['today', 'week', 'all'])
@@ -145,6 +147,18 @@ export const schemas = {
   'brain.undo': z.object({ taskId: id, files: z.array(z.string().max(4000)).max(50_000).nullable(), force: z.array(z.string().max(4000)).max(50_000) }),
   'brain.accept': id,
   'brain.removeTask': id,
+  'strata.get': z.void(),
+  'strata.offer': place,
+  'strata.pick': z.object({ reuse: z.boolean() }),
+  /** null: go on with what was chosen before. */
+  'strata.install': place.nullable(),
+  'strata.start': z.void(),
+  'strata.stop': z.void(),
+  'strata.restart': z.void(),
+  'strata.back': z.void(),
+  'strata.idle': z.number().int().min(0).max(1440),
+  /** files: also the model, when Zorqel downloaded it. */
+  'strata.remove': z.object({ files: z.boolean() }),
   'preview.create': z.object({ kind: z.enum(['html', 'svg']), source: text }),
   'app.info': z.void(),
   'app.openLink': url
@@ -251,6 +265,16 @@ export interface Results {
   'brain.undo': UndoResult
   'brain.accept': void
   'brain.removeTask': void
+  'strata.get': StrataState
+  'strata.offer': StrataOffer
+  'strata.pick': string | null
+  'strata.install': void
+  'strata.start': void
+  'strata.stop': void
+  'strata.restart': void
+  'strata.back': void
+  'strata.idle': void
+  'strata.remove': void
   'preview.create': string
   'app.info': { version: string; dataFolder: string; encryption: boolean }
   'app.openLink': void

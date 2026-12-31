@@ -2,10 +2,10 @@ import { createHash, createPublicKey, verify } from 'node:crypto'
 import { z } from 'zod'
 
 /** A version of Strata that was tested with Zorqel. Nothing else is ever installed. */
-export interface Release { version: string; /** Number of its control program and engine. */ parts: string; files: string; feedHash: string; /** The project's public key for its list of packages (Ed25519). */ key: string }
+export interface Release { version: string; /** Number of its control program and engine. */ parts: string; files: string; feedHash: string; /** The project's public key for its list of packages (Ed25519). */ key: string; /** Bytes to download for each kind of card, to show before. The signed list decides what is taken. */ sizes: Record<string, number> }
 /** Newest first. Read from the release on GitHub on 2026-12-31. See docs/DECISIONS.md, D41 and D42. */
 export const RELEASES: Release[] = [
-  { version: '0.2.47', parts: '0.1.99', files: 'https://github.com/Niko1221/Strata/releases/download/v0.2.47/', feedHash: '27646acfcf9501923d771058ba9459765a9a416aa50b95b44634a8e237fc14a6', key: 'KjnXZB0T1r3dmBNot8h+c4rTicRtllg1LH9fUlTw4ZY=' }
+  { version: '0.2.47', parts: '0.1.99', files: 'https://github.com/Niko1221/Strata/releases/download/v0.2.47/', feedHash: '27646acfcf9501923d771058ba9459765a9a416aa50b95b44634a8e237fc14a6', key: 'KjnXZB0T1r3dmBNot8h+c4rTicRtllg1LH9fUlTw4ZY=', sizes: { hip: 926_453_438, cuda12: 1_266_496_390, cuda13: 766_528_220 } }
 ]
 
 const PACKAGE = z.object({ platform: z.string(), sha256: z.string().regex(/^[0-9a-f]{64}$/), size: z.number().int().positive(), installed_bytes: z.number().int().positive(), url: z.string(), version: z.string().optional(), backend: z.string().optional(), shape: z.string().optional(), variant: z.string().optional() })

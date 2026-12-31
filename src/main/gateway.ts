@@ -50,19 +50,25 @@ export class Gateway {
       throw new ModelError('unsupported', model.images === 'no'
         ? `${model.name} cannot read images. Choose another model or remove the image.`
         : `It is not known whether ${model.name} can read images. Use "Check" next to the model in Settings, or set it there.`)
-    const route = await this.connections.route(request.modelRef)
-    const { area, brief, ...plain } = request
-    for await (const event of adapterFor(route.type).stream({ ...plain, ...withSetup(plain, model, route.type, area, brief), route }, signal, this.fetch, { ...this.timeouts, ...route.timeouts })) {
-      if (event.type !== 'done') { yield event; continue }
-      const { cost, ...usage } = event.usage
-      yield { ...event, usage: { ...usage, cost: cost ?? estimateCost(usage, model.priceIn, model.priceOut) } }
-    }
+    const { area, brief, ...plain } = request, done = this.connections.use(request.modelRef)
+    try {
+      const route = await this.connections.route(request.modelRef, signal)
+      for await (const event of adapterFor(route.type).stream({ ...plain, ...withSetup(plain, model, route.type, area, brief), route }, signal, this.fetch, { ...this.timeouts, ...route.timeouts })) {
+        if (event.type !== 'done') { yield event; continue }
+        const { cost, ...usage } = event.usage
+        yield { ...event, usage: { ...usage, cost: cost ?? estimateCost(usage, model.priceIn, model.priceOut) } }
+      }
+    } finally { done() }
   }
 
   /** Sends two or three very small requests to find out what a model supports. Only runs when the user asks. */
   async check(modelRef: string): Promise<{ model: Model; notes: string[] }> {
+    const done = this.connections.use(modelRef)
+    try { return await this.look(modelRef) } finally { done() }
+  }
+  private async look(modelRef: string): Promise<{ model: Model; notes: string[] }> {
     const notes: string[] = []
-    const route = await this.connections.route(modelRef)
+    const route = await this.connections.route(modelRef, AbortSignal.timeout(600_000))
     const run = async (extra: Pick<StreamRequest, 'turns' | 'tools'>) => {
       const seen = { chunks: 0, reasoning: false, calls: 0 }
       for await (const e of adapterFor(route.type).stream({ route, system: '', maxTokens: 400, ...extra }, AbortSignal.timeout(300_000), this.fetch, { firstMs: 240_000, idleMs: 60_000 })) {

@@ -19,7 +19,7 @@ import { Sandbox } from './sandbox/sandbox'
 import { Setup } from './setup/setup'
 import { Toolbox } from './setup/toolbox'
 import { readWindows } from './setup/windows'
-import { connectStrata } from './strata/connect'
+import { connectStrata, tightRoom } from './strata/connect'
 import { Strata } from './strata/strata'
 import { FEED, Updater } from './update'
 import { Vault } from './vault'
@@ -60,8 +60,14 @@ async function start(): Promise<void> {
   const mcp = new McpManager(db, vault, app.getVersion(), () => void mcp.list().then((servers) => emit({ type: 'mcp', servers })), fetch, data, path.join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'tools'))
   const gateway = new Gateway(connections, fetch)
   // Not in Roaming, because it is large, and a short path, because Strata's own are very long. A test copy keeps everything together.
-  const strata = new Strata(path.join(app.commandLine.hasSwitch('user-data-dir') || !process.env.LOCALAPPDATA ? app.getPath('userData') : path.join(process.env.LOCALAPPDATA, 'Zorqel'), 'strata'), fetch)
+  const large = app.commandLine.hasSwitch('user-data-dir') || !process.env.LOCALAPPDATA ? app.getPath('userData') : path.join(process.env.LOCALAPPDATA, 'Zorqel')
+  // The engine's folder has a short name, because Windows limits how long a path is.
+  // Only a build for development may use a stand-in for the engine, for its tests.
+  const standIn = app.isPackaged || !process.env.ZORQEL_TEST_STRATA ? null : JSON.parse(readFileSync(process.env.ZORQEL_TEST_STRATA, 'utf8'))
+  const strata = new Strata(path.join(large, 's'), fetch, { models: path.join(large, 'models'), busy: () => brain.isRunning(), ...(standIn && { ...standIn, hardware: async () => standIn.hardware, python: () => standIn.python }) })
   connectStrata(strata, connections, gateway)
+  strata.onChange = (state) => emit({ type: 'strata', state })
+  const free = () => { if (brain.isRunning()) throw new Error('A task is running in Brain. Let it finish or stop it first.') }
   const chats = new Chats(db, connections, gateway, mcp, emit)
   const engine = path.join(app.isPackaged ? path.join(process.resourcesPath, 'engine') : path.join(app.getAppPath(), 'vendor', 'opencode'), 'opencode.exe')
   answerProxyLogins()
@@ -72,6 +78,7 @@ async function start(): Promise<void> {
   sandbox.extra = () => toolbox.paths()
   const setup = new Setup(db, sandbox, toolbox, app.getVersion())
   const brain = new Brain(db, connections, gateway, new OpenCodeEngine(engine, path.join(data, 'engine')), data, emit, undefined, () => settings().brain, mcp, sandbox, hiddenPage, undefined, toolbox)
+  brain.room = () => tightRoom(strata)
   // Only a build for development may look somewhere else, for its tests.
   const feed = app.isPackaged ? undefined : process.env.ZORQEL_TEST_FEED, updater = new Updater(db, app.getVersion(), path.join(data, 'updates'), fetch, feed ? { latest: `${feed}/latest`, files: `${feed}/`, page: FEED.page } : FEED)
   updater.onChange = (state) => emit({ type: 'update', state })
@@ -214,6 +221,27 @@ async function start(): Promise<void> {
     'brain.undo': (p) => brain.undo(p),
     'brain.accept': (p) => brain.accept(p),
     'brain.removeTask': (p) => brain.removeTask(p),
+    'strata.get': () => strata.state(),
+    'strata.offer': (p) => strata.offer(p.folder, p.reuse),
+    'strata.pick': async ({ reuse }) => {
+      const folder = (await dialog.showOpenDialog(window!, { title: reuse ? 'Choose the folder with the model files' : 'Choose where the model goes', properties: ['openDirectory'] })).filePaths[0]
+      // A folder of its own, so deleting the model never touches anything else.
+      return folder ? (reuse ? folder : path.join(folder, 'Zorqel models')) : null
+    },
+    'strata.install': async (p) => {
+      free()
+      if (p?.reuse && !p.folder) throw new Error('Choose the folder with the model files first.')
+      const place = p && { reuse: p.reuse, folder: p.folder ?? (await strata.offer(null, false)).folder }
+      // It takes long, so the page follows its state and does not wait.
+      void strata.install(place ?? undefined).catch(() => {})
+    },
+    'strata.start': () => strata.start(),
+    // Pausing the installation disturbs no task.
+    'strata.stop': () => { if (strata.state().phase !== 'installing') free(); return strata.stop() },
+    'strata.restart': () => { free(); return strata.restart() },
+    'strata.back': () => { free(); return strata.back() },
+    'strata.idle': (p) => strata.setIdle(p),
+    'strata.remove': (p) => { free(); return strata.remove(p) },
     'preview.create': (p) => createPreview(p.kind, p.source),
     'app.info': () => ({ version: app.getVersion(), dataFolder: data, encryption }),
     'app.openLink': async (p) => {

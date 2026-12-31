@@ -193,6 +193,24 @@ describe('a task whose result can be seen', () => {
     expect(() => k.brain.tryouts.picture(t.pictures[0]!.id)).toThrow('no longer exists')
   })
 
+  it('warns when memory is short next to the built-in model, and does not start a test when the PC could freeze', async () => {
+    const p = k.project({}), before = k.brain.room
+    k.kit.page = fakePage([])
+    try {
+      k.brain.room = async () => ({ stop: false, text: 'Little memory is free.' })
+      k.plays(write('index.html', '<p>Menu</p>'), begin, end('met'), say('Done.'))
+      const first = start(p.id)
+      await k.ended(first)
+      expect([k.task(first).state, k.brain.panel(first).tryout!.state, k.notes(first).some((n) => n.includes('Little memory'))]).toEqual(['done', 'done', true])
+      k.brain.room = async () => ({ stop: true, text: 'Too little memory is free.' })
+      k.plays(write('index.html', '<p>Menu 2</p>'), begin, say('Done.'), say('Not tested, because memory is short.'), say('Not tested, because memory is short.'), say('Not tested, because memory is short.'))
+      const second = start(k.project({}).id)
+      await k.ended(second)
+      expect(k.told(k.toMain().at(-1)!) + JSON.stringify(k.toMain().at(-1)!.messages)).toContain('The test was not started. Too little memory is free.')
+      expect(k.brain.panel(second).tryout, 'nothing ran').toBeNull()
+    } finally { k.brain.room = before }
+  })
+
   it('goes back to the model when a check is not met, and old results do not count after a change', async () => {
     const p = k.project({})
     k.kit.page = fakePage([])

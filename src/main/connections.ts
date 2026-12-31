@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Payload } from '../shared/ipc'
-import type { Connection, Model, TestResult, Tri } from '../shared/types'
+import { BUILT_IN, type Connection, type Model, type TestResult, type Tri } from '../shared/types'
 import type { Db, Row } from './db'
 import { factsProvider, findFacts, ModelFacts, type Facts } from './facts'
 import { isLocalAddress } from '../shared/network'
@@ -15,15 +15,22 @@ import type { Vault } from './vault'
 
 export const adapterFor = (type: Connection['type']): Adapter => (type === 'anthropic' ? anthropicAdapter : openaiAdapter)
 
-/** The connection of the model that Zorqel runs itself. */
-export const BUILT_IN = 'built-in'
+interface Address { baseUrl: string; apiKey: string }
+export interface BuiltIn {
+  /** Where it answers now, or null while it is not loaded. The key is only in memory. */
+  address(): Address | null
+  /** Loads it when it unloaded itself. */
+  reach(): Promise<Address>
+  /** It stays loaded until the returned function is called. */
+  use(): () => void
+}
 
 export class Connections {
   private facts: ModelFacts
   /** Which models a running llama.cpp or Strata offers. Read again before every task. */
   private kinds = new Map<string, ServerKind>()
-  /** Where the built-in model answers now, or null while it does not run. Its key is only in memory. */
-  builtIn: () => { baseUrl: string; apiKey: string } | null = () => null
+  /** The model that Zorqel runs itself. */
+  builtIn: BuiltIn | null = null
   /** Called when the server of a model reports another context size. */
   onChange: () => void = () => {}
   constructor(private db: Db, private vault: Vault, private fetch: FetchLike) { this.facts = new ModelFacts(fetch) }
@@ -144,7 +151,7 @@ export class Connections {
   /** Asks the user's own server how much context it gives this model now. That can change each time the server loads it. */
   async readContext(modelRef: string): Promise<void> {
     const model = this.model(modelRef)
-    if (!model.own) return
+    if (!model.own || (model.connectionId === BUILT_IN && !this.builtIn?.address())) return
     const { context: live, kind } = await servedContext(await this.route(modelRef), this.fetch)
     this.kinds.set(modelRef, kind)
     if (live === null || (model.contextLive && live === model.contextSize) || !this.db.raw.isOpen) return
@@ -164,7 +171,7 @@ export class Connections {
     return serverInfo(await this.route(id), this.fetch)
   }
   async tokens(id: string, text: string): Promise<{ count: number; exact: boolean }> {
-    const exact = text && this.model(id).own ? await countTokens(await this.route(id), text, this.fetch) : null
+    const exact = text && this.model(id).own ? await this.route(id).then((r) => countTokens(r, text, this.fetch), () => null) : null
     return { count: exact ?? estimateTokens(text), exact: exact !== null }
   }
 
@@ -193,18 +200,29 @@ export class Connections {
 
   removeModel(id: string): void { this.db.run('DELETE FROM models WHERE id = ?', id) }
 
-  async route(modelRef: string): Promise<Route> {
+  /** The built-in model does not unload before the returned function is called. */
+  use(modelRef: string): () => void { return (this.model(modelRef).connectionId === BUILT_IN && this.builtIn?.use()) || (() => {}) }
+  /** Loads the built-in model before a task, so its real context size is known. */
+  async wake(modelRef: string, signal: AbortSignal): Promise<void> { if (this.model(modelRef).connectionId === BUILT_IN) await this.route(modelRef, signal) }
+
+  /** `call`: a model call follows, so the built-in model loads for it if needed. Only looking never loads it. */
+  async route(modelRef: string, call?: AbortSignal): Promise<Route> {
     const model = this.model(modelRef)
     const c = this.row(model.connectionId)
     const kind = c.id === BUILT_IN ? 'strata' : this.kinds.get(modelRef)
-    return { type: c.type, ...(await this.access(c)), modelId: model.modelId, maxOutput: model.maxOutput, reasoning: model.reasoning, own: model.own, llama: kind === 'llama', strata: kind === 'strata', timeouts: { ...(c.first_seconds ? { firstMs: c.first_seconds * 1000 } : {}), ...(c.idle_seconds ? { idleMs: c.idle_seconds * 1000 } : {}) } }
+    return { type: c.type, ...(await this.access(c, call)), modelId: model.modelId, maxOutput: model.maxOutput, reasoning: model.reasoning, own: model.own, llama: kind === 'llama', strata: kind === 'strata', timeouts: { ...(c.first_seconds ? { firstMs: c.first_seconds * 1000 } : {}), ...(c.idle_seconds ? { idleMs: c.idle_seconds * 1000 } : {}) } }
   }
 
-  private async access(c: Row): Promise<{ baseUrl: string; apiKey: string | null }> {
+  private async access(c: Row, call?: AbortSignal): Promise<{ baseUrl: string; apiKey: string | null }> {
     if (c.id !== BUILT_IN) return { baseUrl: c.base_url, apiKey: await this.vault.get(`connection:${c.id}`) }
-    const live = this.builtIn()
-    if (!live) throw new ModelError('offline', 'The built-in model is not running. Start it first.')
-    return live
+    const live = this.builtIn?.address()
+    if (live) return live
+    if (!call || !this.builtIn) throw new ModelError('offline', 'The built-in model is not loaded now.')
+    call.throwIfAborted()
+    let stop = () => {}
+    // Who asked can stop waiting. The model goes on loading for the next message.
+    const stopped = new Promise<never>((_, reject) => { stop = () => reject(call.reason); call.addEventListener('abort', stop, { once: true }) })
+    try { return await Promise.race([this.builtIn.reach(), stopped]) } catch (e) { throw call.aborted ? e : new ModelError('offline', (e as Error).message) } finally { call.removeEventListener('abort', stop) }
   }
 
   private async fetchModels(id: string) {
