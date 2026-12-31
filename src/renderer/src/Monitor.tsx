@@ -51,7 +51,7 @@ function Facts({ m }: { m: Monitor }) {
 }
 
 const readOwn = () => call('strata.monitor')
-/** Settings, Local models: the model on this PC. */
+/** Settings, Models: the model on this PC. */
 export function MonitorCard() {
   const { monitor, error } = useMonitor(readOwn)
   return <section className="card" aria-label="Monitor"><h2>Monitor</h2>{error ? <p className="error" role="alert">{error}</p> : monitor ? <Facts m={monitor} /> : <p className="hint">Reading…</p>}</section>

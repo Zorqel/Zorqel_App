@@ -256,6 +256,9 @@ async function start(): Promise<void> {
     'strata.restart': () => { free(); return strata.restart() },
     'strata.back': () => { free(); return strata.back() },
     'strata.idle': (p) => strata.setIdle(p),
+    // Loading and downloading take long, so the page follows the state and does not wait.
+    'strata.settings': (p) => { free(); void strata.configure(p).catch(() => {}) },
+    'strata.speed': () => { free(); return strata.measure() },
     'strata.remove': async (p) => { free(); if (share.isOn()) await share.turnOff(); await strata.remove(p) },
     'strata.monitor': () => strata.monitor(),
     'share.get': () => share.state(),

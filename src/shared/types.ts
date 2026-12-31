@@ -1,3 +1,4 @@
+import type { LoadSettings, Measured } from './load'
 import type { ModelSetup } from './setup'
 
 export const PROVIDER_TYPES = ['anthropic', 'openai', 'gemini', 'deepseek', 'mistral', 'openrouter', 'custom'] as const
@@ -6,7 +7,7 @@ export type Tri = 'yes' | 'no' | 'unknown'
 
 /** The connection of the model that Zorqel runs itself. */
 export const BUILT_IN = 'built-in'
-export type SettingsTab = 'Connections' | 'Local models' | 'Tools' | 'Brain' | 'Sandbox' | 'General'
+export type SettingsTab = 'Connections' | 'Models' | 'Tools' | 'Brain' | 'Sandbox' | 'General'
 
 export interface Connection {
   id: string
@@ -173,6 +174,15 @@ export interface StrataState {
   left: number | null
   /** Memory was short, so it runs with less. */
   lowered: boolean
+  /** What runs with less than was chosen, in words. Only known since the last start. */
+  less: string[]
+  settings: LoadSettings
+  /** The last settings it loaded with. */
+  worked: LoadSettings | null
+  /** Measured on this PC, the newest first. */
+  speeds: Measured[]
+  /** What this model offers. drafting: recommended tokens ahead, 0 when it has none. pictures.size: bytes to download first. */
+  can: { drafting: number; pictures: { size: number } | null; context: number; perToken: Record<string, number> | null }
   /** Where the model's files are, and whether Zorqel downloaded them. */
   folder: string | null; own: boolean
   /** Unloads after so many minutes without use. 0: never. */

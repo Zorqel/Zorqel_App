@@ -11,7 +11,7 @@ import { SetupTab } from './Setup'
 import { Confirm, Dialog, ErrorText, useAction } from './ui'
 
 interface Props { connections: Connection[]; models: Model[]; servers: McpServer[]; settings: SettingsType; onSettings: (s: SettingsType) => void; reload: () => Promise<void>; onClose: () => void; tab?: SettingsTab }
-const TABS: SettingsTab[] = ['Connections', 'Local models', 'Tools', 'Brain', 'Sandbox', 'General']
+const TABS: SettingsTab[] = ['Connections', 'Models', 'Tools', 'Brain', 'Sandbox', 'General']
 const tabId = (t: SettingsTab) => `tab-${t.replace(' ', '-')}`
 
 export function Settings(props: Props) {
@@ -31,7 +31,7 @@ export function Settings(props: Props) {
         ))}
       </div>
       <div id="settings-panel" role="tabpanel" aria-labelledby={tabId(tab)} className="panel">
-        {tab === 'Connections' ? <Connections {...props} /> : tab === 'Local models' ? <LocalModels /> : tab === 'Tools' ? <Tools servers={props.servers} /> : tab === 'Brain' ? <BrainTab {...props} /> : tab === 'Sandbox' ? <SetupTab /> : <General {...props} />}
+        {tab === 'Connections' ? <Connections {...props} /> : tab === 'Models' ? <LocalModels /> : tab === 'Tools' ? <Tools servers={props.servers} /> : tab === 'Brain' ? <BrainTab {...props} /> : tab === 'Sandbox' ? <SetupTab /> : <General {...props} />}
       </div>
     </main>
   )
@@ -44,7 +44,7 @@ function Connections({ connections, models, reload }: Props) {
   return (
     <>
       <div className="intro"><p>Connect a model on your own hardware or a cloud provider. Keys are encrypted with your Windows account and never shown again.</p><button type="button" className="primary" onClick={() => setEditing('new')}>Add connection</button></div>
-      {connections.length === 0 && <p className="empty">No connections yet. Zorqel can also run a model itself: see "Local models".</p>}
+      {connections.length === 0 && <p className="empty">No connections yet. Zorqel can also run a model itself: see "Models".</p>}
       {connections.map((c) => <ConnectionCard key={c.id} connection={c} models={models.filter((m) => m.connectionId === c.id)} reload={reload} onEdit={() => setEditing(c)} />)}
       {editing && <ConnectionDialog connection={editing === 'new' ? null : editing} reload={reload} onClose={() => setEditing(null)} />}
     </>
@@ -118,7 +118,7 @@ function ConnectionCard({ connection, models, reload, onEdit }: { connection: Co
   return (
     <section className="card" aria-label={connection.name}>
       <header>
-        <div><h2>{connection.name}</h2>{builtIn ? <p className="hint">It runs on this PC. Start, stop or delete it under "Local models".</p> : <p className="hint mono">{connection.baseUrl}</p>}</div>
+        <div><h2>{connection.name}</h2>{builtIn ? <p className="hint">It runs on this PC. Start, stop or delete it under "Models".</p> : <p className="hint mono">{connection.baseUrl}</p>}</div>
         {!builtIn && <div className="row">
           <button type="button" disabled={busy} onClick={() => void run(async () => setResult(await call('connections.test', connection.id)))}>Test</button>
           <button type="button" disabled={busy} onClick={() => void run(async () => { setResult(await call('connections.refreshModels', connection.id)); await reload() })}>Refresh models</button>

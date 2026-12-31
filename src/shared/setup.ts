@@ -1,4 +1,4 @@
-import type { ProviderType } from './types'
+import { BUILT_IN, type ProviderType } from './types'
 
 /** How one model is used. null means "use server value": Zorqel sends nothing. */
 export interface ModelSetup {
@@ -51,9 +51,9 @@ export const SETUP_PRESETS: SetupPreset[] = [
 export const agentContext = (m: { contextSize: number | null; setup: ModelSetup }): number | null =>
   m.setup.contextLimit === null ? m.contextSize : m.contextSize === null ? m.setup.contextLimit : Math.min(m.contextSize, m.setup.contextLimit)
 /** Set when the user's limit is higher than what the running server gives. */
-export const limitWarning = (m: { name: string; contextSize: number | null; contextLive: boolean; setup: ModelSetup }): string | null =>
+export const limitWarning = (m: { name: string; connectionId?: string; contextSize: number | null; contextLive: boolean; setup: ModelSetup }): string | null =>
   m.contextLive && m.contextSize !== null && m.setup.contextLimit !== null && m.setup.contextLimit > m.contextSize
-    ? `The context limit for ${m.name} is ${m.setup.contextLimit.toLocaleString('en-US')} tokens in Zorqel, but the server gives only ${m.contextSize.toLocaleString('en-US')}. Zorqel uses the server's value. Context size, GPU and memory options can only be changed on the PC that runs the server.` : null
+    ? `The context limit for ${m.name} is ${m.setup.contextLimit.toLocaleString('en-US')} tokens in Zorqel, but the server gives only ${m.contextSize.toLocaleString('en-US')}. Zorqel uses the server's value. ${m.connectionId === BUILT_IN ? 'You can change the context in Settings, under Models.' : 'Context size, GPU and memory options can only be changed on the PC that runs the server.'}` : null
 
 /** A rough count, for when the server cannot count. */
 export const estimateTokens = (text: string): number => Math.ceil(text.length / 4)

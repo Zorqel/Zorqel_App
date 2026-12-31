@@ -6,14 +6,14 @@ import { expect, test } from '@playwright/test'
 import { CARD, strataKit } from '../strata-kit'
 import { launch, type Running } from './launch'
 
-// Settings, Local models, sharing. It stays on 127.0.0.1, so Windows asks nothing.
+// Settings, Models, sharing. It stays on 127.0.0.1, so Windows asks nothing.
 test.describe.configure({ mode: 'serial' })
 const dir = mkdtempSync(path.join(tmpdir(), 'zh-'))
 let kit: Awaited<ReturnType<typeof strataKit>>, app: Running, key = '', address = ''
 const card = () => app.page.getByRole('region', { name: 'Sharing' })
 const button = (name: string) => card().getByRole('button', { name, exact: true })
 const shot = (name: string) => app.page.screenshot({ path: `test-results/shots/${name}.png` })
-const openPage = async () => { await app.page.getByRole('button', { name: 'Settings', exact: true }).click(); await app.page.getByRole('tab', { name: 'Local models' }).click() }
+const openPage = async () => { await app.page.getByRole('button', { name: 'Settings', exact: true }).click(); await app.page.getByRole('tab', { name: 'Models' }).click() }
 const status = (page: string, k = key) => fetch(address + page, { headers: { authorization: `Bearer ${k}` } }).then((r) => r.status, () => 0)
 /** The same message as a click on the X. */
 const windows = (what: string) => execFileSync('powershell.exe', ['-NoProfile', '-Command', `(Get-Process -Id ${app.child.pid}).${what}`], { encoding: 'utf8' }).trim()
@@ -131,7 +131,7 @@ test('another Zorqel sees how the shared model is doing, but only with the key',
   await expect(monitor.getByRole('alert')).toContainText('did not accept the API key')
   await expect(monitor).not.toContainText('14.3 GB')
   await app.page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
-  await app.page.getByRole('tab', { name: 'Local models' }).click()
+  await app.page.getByRole('tab', { name: 'Models' }).click()
 })
 
 test('after turning it off nothing answers, and closing the window ends Zorqel', async () => {

@@ -71,6 +71,12 @@ export class Gateway {
     } catch (e) { done(); throw e }
   }
 
+  /** One answer of a fixed length, for the speed test. Nothing of it is kept. */
+  async measure(modelRef: string, text: string, maxTokens: number, signal: AbortSignal): Promise<void> {
+    const route = await this.connections.route(modelRef, signal), stop = AbortSignal.any([signal, AbortSignal.timeout(180_000)])
+    for await (const _ of adapterFor(route.type).stream({ route, system: '', maxTokens, turns: [{ role: 'user', text, images: [] }], tools: [] }, stop, this.fetch, this.timeouts)) { /* The engine counts. */ }
+  }
+
   /** Sends two or three very small requests to find out what a model supports. Only runs when the user asks. */
   async check(modelRef: string): Promise<{ model: Model; notes: string[] }> {
     const done = this.connections.use(modelRef)

@@ -126,6 +126,25 @@ describe.skipIf(!model || !home)('Strata on this PC', () => {
     } finally { await share.dispose(); await other.close() }
   }, 200_000)
 
+  it('loads with other settings, sees pictures, and measures what drafting brings', async () => {
+    const before = s.state().settings
+    try {
+      // Twice each and in turns, so a slow moment does not count for one side only.
+      for (const drafting of [0, 3, 2, 4, 0, 3]) {
+        await timed(`load with drafting ${drafting}`, () => s.configure({ drafting }))
+        await timed('speed test', () => s.measure())
+        const { speeds: [now], less } = s.state()
+        note({ drafting, reading: now!.reading, code: now!.code, text: now!.text, less, room: await s.room() })
+      }
+      await timed('load with pictures and a smaller context', () => s.configure({ pictures: 'card', context: 65_536, memory: 'q4_0', answers: 2 }))
+      const { model: m, notes } = await k.app.gateway.check(ref())
+      note({ pictures: m.images, notes, contextSize: m.contextSize, pictureFrom: s.state().can.pictures })
+      expect(m).toMatchObject({ images: 'yes', tools: 'yes', contextSize: 65_536 })
+      const of = (drafting: number) => { const v = s.state().speeds.filter((x) => x.settings.drafting === drafting).map((x) => x.code); return v.reduce((a, b) => a + b, 0) / v.length }
+      expect(of(3), 'the recommended drafting must be faster for code than none').toBeGreaterThan(of(0))
+    } finally { await s.configure(before) }
+  }, 900_000)
+
   it('stops, starts again, and leaves no key on the disk', async () => {
     const { apiKey } = s.address()!
     for (const f of ['zorqel.json', 'strata-qwen4-35b-a3b-ud-iq4_xs.json', 'strata-qwen4-35b-a3b-ud-iq4_xs.log']) {

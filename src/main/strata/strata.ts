@@ -1,27 +1,44 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer, type AddressInfo } from 'node:net'
 import { freemem } from 'node:os'
 import path from 'node:path'
+import { checkLoad, RECOMMENDED, sameLoad, type LoadSettings, type Measured } from '../../shared/load'
 import type { Monitor, StrataOffer, StrataPhase, StrataState } from '../../shared/types'
 import type { FetchLike } from '../providers/common'
 import { download, hashOf } from './download'
 import { amount, freeSpace, judge, readHardware, type Hardware, type Verdict } from './hardware'
+import { less, LEVELS, profile, type Parts, type Profile } from './load'
 import { NOTHING, readTelemetry } from './monitor'
 import { pickPackages, readFeed, RELEASES, type Release } from './release'
+import { speedSteps, type SpeedStep } from './speed'
 
-/** The one model of the first version. The address names a fixed revision, and the checksums are Hugging Face's own for it. */
-export const MODEL = {
+export { profile } from './load'
+
+export interface ModelOffer {
+  name: string; by: string; licence: string; page: string; from: string; family: string; build: string; context: number
+  files: { name: string; size: number; sha256: string }[]
+  /** The part that reads pictures. */
+  pictures?: { name: string; url: string; size: number; sha256: string }
+  /** A draft layer is inside the first file, and so many tokens ahead are the best on the tested card. */
+  drafts?: number
+  /** Bytes that one token of a conversation takes, for each way to keep it. */
+  perToken?: Record<string, number>
+}
+/** The one model of the first version. The addresses name a fixed revision, and the checksums are Hugging Face's own for it. */
+export const MODEL: ModelOffer = {
   name: 'Qwen4 35B A3B', by: 'Qwen, made smaller by Unsloth', licence: 'Apache 2.0', page: 'https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF',
   from: 'https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-IQ4_XS/',
   family: 'qwen4-35b-a3b', build: 'UD-IQ4_XS', context: 131_072,
   files: [
     { name: 'Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf', size: 20_516_282_464, sha256: '9ac1d6d207656af457571f7acd06896f0af1a71c40cd14ea1c99d2c1d2bd1832' },
     { name: 'Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf', size: 11_520_258_240, sha256: '419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4' }
-  ]
+  ],
+  pictures: { name: 'mmproj-BF16.gguf', url: 'https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/mmproj-BF16.gguf', size: 902_822_144, sha256: 'db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e' },
+  drafts: 3,
+  perToken: { fp16: 20_480, int8: 10_560, k8v4: 8160, q4_0: 5760 }
 }
-export type ModelOffer = typeof MODEL
 
 /** Where the model's files are. */
 interface Place { folder: string; /** Zorqel downloaded them. Others are only read, and never deleted. */ own: boolean }
@@ -34,16 +51,19 @@ interface Saved {
   idleMinutes: number
   /** Files with the right checksum, by size and time, so 30 GB are not read again each time. */
   checked: Record<string, string>
+  settings: LoadSettings
+  /** The last ones it loaded with. */
+  worked: LoadSettings | null
+  speeds: Measured[]
 }
 
-/** Tried one after the other when memory runs out. The first is what Strata chose itself. */
-const LEVELS: Record<string, number>[] = [{}, { '--vram-reserve-mib': 2048, '--kv-resident': 16_384 }, { '--vram-reserve-mib': 2048, '--kv-resident': 16_384, '--max-context': 65_536 }, { '--vram-reserve-mib': 3072, '--kv-resident': 8192, '--max-context': 32_768 }]
 const NO_MEMORY = /out of memory|OutOfMemory|bad_alloc|not enough (free )?(vram|ram|memory)|cannot allocate|memory allocation failed|paging file/i
 /** Windows allows 259 letters in a path, and the longest one inside of the engine's folder has 198. */
 const LONGEST = 60
 /** Packages, unpacked engine and prepared data, with some room. */
 const ENGINE_NEEDS = 4 * 1024 ** 3
 const OWN_FOLDER = 'Zorqel models'
+const BUSY = 'The built-in model is busy. Wait until this step is done, or stop it.'
 const system = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32')
 
 export interface StrataOptions {
@@ -72,6 +92,8 @@ export class Strata {
   /** After each start, before it counts as ready. The context may be smaller than the last time. */
   onStarted: () => Promise<void> = async () => {}
   onRemoved: () => Promise<void> = async () => {}
+  /** One answer for the speed test. Goes through the gateway too. */
+  speak: (step: SpeedStep, signal: AbortSignal) => Promise<void> = async () => {}
   private phase: StrataPhase
   private text = ''
   private done = 0
@@ -82,6 +104,9 @@ export class Strata {
   private secret = ''
   private live: { baseUrl: string; apiKey: string } | null = null
   private log: string[] = []
+  /** What runs with less than was chosen. */
+  private missed: string[] = []
+  private seeing = false
   private work: AbortController | null = null
   private installing = false
   private loading: Promise<void> | null = null
@@ -110,9 +135,13 @@ export class Strata {
     return {
       phase: this.phase, name: this.model.name, version: current, previous, newer: current && current !== newest && previous !== newest ? newest : null, text: this.text, done: this.done, total: this.total,
       left: this.total && ms > 3000 && got > 0 ? Math.round(((this.total - this.done) * ms) / got / 1000) : null,
-      lowered: !!current && !!levels[current], folder: model?.folder ?? null, own: !!model?.own, idleMinutes
+      lowered: !!current && !!levels[current], less: this.missed, folder: model?.folder ?? null, own: !!model?.own, idleMinutes,
+      settings: this.saved.settings, worked: this.saved.worked, speeds: this.saved.speeds,
+      can: { drafting: this.model.drafts ?? 0, pictures: this.model.pictures ? { size: this.pictureFile() ? 0 : this.model.pictures.size } : null, context: this.model.context, perToken: this.model.perToken ?? null }
     }
   }
+  /** It was loaded with the part for pictures. */
+  sees(): boolean { return this.seeing }
   /** The last lines of the server, for the error log. They hold no conversations and no key. */
   lines(): string[] { return [...this.log] }
 
@@ -129,7 +158,7 @@ export class Strata {
   private read(): Saved {
     let s: Partial<Saved> = {}
     try { s = JSON.parse(readFileSync(path.join(this.root, 'state.json'), 'utf8')) } catch { /* Nothing is installed. */ }
-    return { current: this.installed(s.current) ? s.current : null, previous: this.installed(s.previous) ? s.previous : null, levels: s.levels ?? {}, model: s.model ?? null, pending: !!s.pending, on: s.on ?? true, idleMinutes: s.idleMinutes ?? 15, checked: s.checked ?? {} }
+    return { current: this.installed(s.current) ? s.current : null, previous: this.installed(s.previous) ? s.previous : null, levels: s.levels ?? {}, model: s.model ?? null, pending: !!s.pending, on: s.on ?? true, idleMinutes: s.idleMinutes ?? 15, checked: s.checked ?? {}, settings: known(s.settings) ?? RECOMMENDED, worked: known(s.worked), speeds: (Array.isArray(s.speeds) ? s.speeds : []).flatMap((x) => { const settings = known(x.settings); return settings ? [{ ...x, settings }] : [] }) }
   }
   private write(part: Partial<Saved>): void {
     Object.assign(this.saved, part)
@@ -199,7 +228,7 @@ export class Strata {
   /** Runs one thing at a time. A second one is refused and not put in a queue. */
   private async only<T>(run: (signal: AbortSignal) => Promise<T>, installing = false): Promise<T> {
     if (this.closed) throw new Error('Zorqel is closing.')
-    if (this.work) throw new Error('The built-in model is busy. Wait until this step is done, or stop it.')
+    if (this.work) throw new Error(BUSY)
     const work = (this.work = new AbortController())
     this.installing = installing
     try { return await run(work.signal) } finally { this.work = null }
@@ -378,7 +407,7 @@ export class Strata {
   async reach(): Promise<{ baseUrl: string; apiKey: string }> {
     await this.unloading
     if (!this.live && (this.loading || this.phase === 'asleep')) await this.start()
-    if (!this.live) throw new Error(this.phase === 'failed' ? `The built-in model does not run. ${this.text}` : 'The built-in model is stopped. Start it in Settings, under Local models.')
+    if (!this.live) throw new Error(this.phase === 'failed' ? `The built-in model does not run. ${this.text}` : 'The built-in model is stopped. Start it in Settings, under Models.')
     return this.live
   }
   /** It is not unloaded until the returned function is called. */
@@ -415,10 +444,10 @@ export class Strata {
     return this.seen.what
   }
 
-  private async run(version: string, signal: AbortSignal): Promise<void> {
+  private async run(version: string, signal: AbortSignal, exactly = false): Promise<void> {
     try {
       if (this.saved.model) this.find(this.saved.model.folder)
-      await this.begin(version, signal)
+      await this.begin(version, signal, exactly)
       await this.onStarted().catch(() => {})
       signal.throwIfAborted()
       // It may have ended while the context was read.
@@ -431,22 +460,145 @@ export class Strata {
     }
   }
 
-  /** Starts with the settings that worked last time. When memory runs out, it tries again with less. */
-  private async begin(version: string, signal: AbortSignal): Promise<void> {
-    for (let level = Math.min(this.saved.levels[version] ?? 0, LEVELS.length - 1); ; level++) {
-      this.set('starting', level ? 'Loading the model with lower settings' : 'Loading the model')
-      const failed = await this.launch(version, LEVELS[level]!, signal)
-      signal.throwIfAborted()
-      if (!failed) { if ((this.saved.levels[version] ?? 0) !== level) this.write({ levels: { ...this.saved.levels, [version]: level } }); return }
-      if (!failed.memory) throw new Error(failed.text)
+  /**
+   * Starts with the user's settings, and with what worked last time. When memory runs out, it tries again with less.
+   * exactly: the user just chose them, so they are not changed. It fails instead.
+   */
+  private async begin(version: string, signal: AbortSignal, exactly = false): Promise<void> {
+    const home = this.folder(version), { settings } = this.saved
+    const own = JSON.parse(readFileSync(path.join(home, 'install', path.basename(JSON.parse(readFileSync(path.join(home, 'ready.json'), 'utf8')).profile)), 'utf8')) as Record<string, unknown>
+    const args = Array.isArray(own.args) ? own.args.map(String) : [], { parts, notes } = await this.parts(home, args[args.indexOf('--native') + 1] ?? '', signal)
+    const at = (level: number) => profile(own, LEVELS[level]!.args, settings, parts, LEVELS[level]!.plain)
+    let before = ''
+    for (let level = exactly ? 0 : Math.min(this.saved.levels[version] ?? 0, LEVELS.length - 1); ; level++) {
+      const use = at(level), text = JSON.stringify(use)
+      // A step that changes nothing for these settings is left out.
+      if (text !== before) {
+        this.set('starting', level ? 'Loading the model with lower settings' : 'Loading the model')
+        const failed = await this.launch(home, use, signal)
+        signal.throwIfAborted()
+        if (!failed) {
+          this.missed = [...notes, ...less(at(0), use)]
+          this.seeing = !!use.vision
+          this.write({ levels: { ...this.saved.levels, [version]: level }, ...(level ? {} : { worked: settings }) })
+          return
+        }
+        if (!failed.memory) throw new Error(failed.text)
+        if (exactly) throw new Error('These settings need more memory than is free now. Choose a smaller context or fewer extras, or close other programs.')
+      }
+      before = text
       if (level === LEVELS.length - 1) throw new Error('There is not enough memory for the model, also with the lowest settings. Close other programs and try again.')
     }
   }
 
-  private async launch(version: string, lower: Record<string, number>, signal: AbortSignal): Promise<{ memory: boolean; text: string } | null> {
+  // ---- parts that some settings need ----
+
+  private pictureFile(): string | null {
+    const p = this.model.pictures, { folder } = this.saved.model ?? {}
+    if (!p) return null
+    // Next to the model, or one folder above it, as on Hugging Face.
+    return [folder, folder && path.dirname(folder), path.join(this.root, 'pictures')].flatMap((d) => (d ? [path.join(d, p.name)] : [])).find((f) => { try { return statSync(f).size === p.size } catch { return false } }) ?? null
+  }
+  /** Finds the part for pictures, or downloads it. A file of the user is only read. */
+  private async getPictures(signal: AbortSignal): Promise<void> {
+    const p = this.model.pictures, stamp = (f: string) => { const s = statSync(f); return `${s.size}-${s.mtimeMs}` }
+    if (!p) throw new Error('This model cannot see pictures.')
+    const found = this.pictureFile(), place = this.saved.model, folder = place?.own ? place.folder : path.join(this.root, 'pictures'), to = path.join(folder, p.name)
+    if (found && this.saved.checked[found] === stamp(found)) return
+    if (found && (await hashOf(found, signal, (n) => this.set('installing', 'Checking the part for pictures', n, p.size))) === p.sha256) { this.write({ checked: { ...this.saved.checked, [found]: stamp(found) } }); return }
+    if (found && found !== to) throw new Error(`${p.name} in ${path.dirname(found)} is not the file that was tested with Zorqel, or it is damaged. Move it away, and Zorqel downloads the right one.`)
+    mkdirSync(folder, { recursive: true })
+    const have = existsSync(`${to}.part`) ? statSync(`${to}.part`).size : 0, free = await (this.options.free ?? freeSpace)(folder)
+    if (free < p.size - have) throw new Error(`There is not enough space on drive ${path.parse(folder).root} ${amount(p.size - have)} are needed, and ${amount(free)} are free.`)
+    await download(this.fetch, { name: 'The part for pictures', url: p.url, size: p.size, sha256: p.sha256 }, to, { signal, onProgress: (n) => this.set('installing', 'Downloading the part for pictures', n, p.size), ...(this.options.pause !== undefined ? { pause: this.options.pause } : {}) })
+    this.write({ checked: { ...this.saved.checked, [to]: stamp(to) } })
+  }
+  /** Strata's own tool copies the draft layer out of the model file. That takes seconds, and nothing is downloaded. */
+  private async getDraft(home: string, model: string, signal: AbortSignal): Promise<string | null> {
+    const folder = path.join(home, 'data', 'draft'), part = `${folder}.new`, program = path.join(home, 'program'), words = this.saved.settings.draftWords ?? 'cjk'
+    const all = ['dense.bin', 'experts.bin'], list = path.join(program, 'data', words === 'cjk' ? 'draft_vocab.bin' : `draft_vocab_${words}.bin`)
+    if (!existsSync(list)) return null
+    if (!all.every((f) => existsSync(path.join(folder, f)))) {
+      this.set('starting', 'Preparing the part for drafting')
+      rmSync(part, { recursive: true, force: true, maxRetries: 5 })
+      const code = await this.wait(this.spawn(home, [path.join('tools', 'qwen4_mtp_rt.py'), '--gguf', model, '--out', part, '--experts', 'native'], {}), () => {}, signal)
+      signal.throwIfAborted()
+      if (code !== 0 || !all.every((f) => existsSync(path.join(part, f)))) { rmSync(part, { recursive: true, force: true, maxRetries: 5 }); return null }
+      rmSync(folder, { recursive: true, force: true, maxRetries: 5 })
+      renameSync(part, folder)
+    }
+    copyFileSync(list, path.join(folder, 'draft_vocab.bin'))
+    return folder
+  }
+  /** Without an extra part the model still runs, and the page says what is missing. */
+  private async parts(home: string, model: string, signal: AbortSignal): Promise<{ parts: Parts; notes: string[] }> {
+    const { settings } = this.saved, notes: string[] = [], ahead = this.model.drafts ?? 0, parts: Parts = { draft: null, pictures: null }
     await this.end()
-    const home = this.folder(version), file = path.join(home, 'install', 'zorqel.json')
-    writeFileSync(file, JSON.stringify(profile(JSON.parse(readFileSync(path.join(home, 'install', path.basename(JSON.parse(readFileSync(path.join(home, 'ready.json'), 'utf8')).profile)), 'utf8')), lower)))
+    if (ahead && settings.drafting !== 0) {
+      const folder = await this.getDraft(home, model, signal)
+      if (folder) parts.draft = { folder, ahead }; else notes.push('no drafting, because its part could not be made')
+    }
+    if (settings.pictures && settings.pictures !== 'off') {
+      const file = this.pictureFile()
+      if (file) parts.pictures = { file }; else notes.push('no pictures, because their part is gone. Save the settings again to get it')
+    }
+    return { parts, notes }
+  }
+
+  /** Saves the settings and loads the model with them. When the model is stopped, it stays so. */
+  configure(raw: unknown): Promise<void> {
+    const settings = checkLoad(raw)
+    if (this.work) throw new Error(BUSY)
+    // A message that comes now waits until the model is loaded again.
+    return (this.loading = this.only(async (signal) => {
+      const { current, on } = this.saved
+      if (!current) throw new Error('The built-in model is not installed.')
+      if (settings.pictures && settings.pictures !== 'off') try { await this.getPictures(signal) } catch (e) {
+        // The model goes on as before.
+        this.set(this.live ? 'ready' : this.rest(), `${signal.aborted ? 'Stopped.' : (e as Error).message} The settings did not change.`)
+        throw signal.aborted ? new Error('Stopped.') : e
+      }
+      this.installing = false
+      this.write({ settings, levels: { ...this.saved.levels, [current]: 0 } })
+      this.missed = []
+      if (!on) { this.set('stopped'); return }
+      await this.run(current, signal, !sameLoad(settings, RECOMMENDED))
+    }, true).finally(() => { this.loading = null }))
+  }
+
+  /** Measures how fast it reads and writes with the settings it runs with. Takes about half a minute. */
+  measure(): Promise<void> {
+    return this.only(async (signal) => {
+      const { live } = this
+      if (!live || this.phase !== 'ready') throw new Error('Load the model first.')
+      if (this.active || this.options.busy?.()) throw new Error('The model is working now. Try again when it is done.')
+      const finished = async () => { const t = (await (await this.fetch(`${live.baseUrl}/telemetry`, { headers: { authorization: `Bearer ${live.apiKey}` }, signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]), redirect: 'error' })).json()) as any; return { id: t?.recent?.[0]?.id, last: readTelemetry(t).last } }
+      const steps = speedSteps(), found: Record<SpeedStep['kind'], number[]> = { reading: [], code: [], text: [] }
+      try {
+        for (const [i, s] of steps.entries()) {
+          this.set('ready', `Testing the speed, step ${i + 1} of ${steps.length}`)
+          const before = (await finished()).id
+          await this.speak(s, signal)
+          let now = await finished()
+          for (let n = 0; n < 20 && now.id === before; n++) { await new Promise((r) => setTimeout(r, 100)); now = await finished() }
+          const value = now.id === before ? null : s.kind === 'reading' ? now.last?.reading : now.last?.writing
+          if (!value) throw new Error('The engine does not say how fast it was.')
+          found[s.kind].push(value)
+        }
+        const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length
+        this.write({ speeds: [{ at: Date.now(), settings: this.saved.settings, lowered: this.state().lowered, reading: mean(found.reading), code: mean(found.code), text: mean(found.text) }, ...this.saved.speeds].slice(0, 8) })
+        this.set('ready')
+      } catch (e) {
+        if (this.live) this.set('ready', signal.aborted ? '' : `The speed could not be measured. ${(e as Error).message}`)
+        throw signal.aborted ? new Error('Stopped.') : e
+      }
+    })
+  }
+
+  private async launch(home: string, use: Profile, signal: AbortSignal): Promise<{ memory: boolean; text: string } | null> {
+    await this.end()
+    const file = path.join(home, 'install', 'zorqel.json')
+    writeFileSync(file, JSON.stringify(use))
     const port = await freePort(), key = randomBytes(32).toString('base64url'), address = { baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: key }
     this.log = []
     this.secret = key
@@ -480,16 +632,17 @@ export class Strata {
   /** Stops the model, or pauses the installation. A model that the user stopped does not load by itself again. */
   async stop(): Promise<void> {
     const paused = !!this.work && this.installing
-    await this.halt()
+    await this.halt(paused)
     if (paused || !this.saved.current) return
     this.write({ on: false })
     this.set('stopped')
   }
-  private async halt(): Promise<void> {
+  /** keep: only the download stops, and a model that runs goes on. */
+  private async halt(keep = false): Promise<void> {
     if (this.work) {
       this.work.abort()
       while (this.work) await new Promise((r) => setTimeout(r, 20))
-      return
+      if (keep) return
     }
     if (!this.child) return
     this.set('stopping')
@@ -530,13 +683,15 @@ export class Strata {
     return this.only(async () => {
       await this.end()
       for (const r of this.releases) rmSync(this.folder(r.version), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
-      const { model, idleMinutes, checked } = this.saved
+      const { model, idleMinutes, checked } = this.saved, { pictures } = this.model
+      if (files) rmSync(path.join(this.root, 'pictures'), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
       if (files && model?.own) {
-        for (const f of this.model.files) for (const end of ['', '.part']) rmSync(path.join(model.folder, f.name + end), { force: true, maxRetries: 10, retryDelay: 200 })
+        for (const f of [...this.model.files, ...(pictures ? [pictures] : [])]) for (const end of ['', '.part']) rmSync(path.join(model.folder, f.name + end), { force: true, maxRetries: 10, retryDelay: 200 })
         // Only when nothing else is in it.
         try { rmdirSync(model.folder) } catch { /* It stays. */ }
       }
-      this.saved = { current: null, previous: null, levels: {}, model: null, pending: false, on: true, idleMinutes, checked: files ? {} : checked }
+      this.saved = { current: null, previous: null, levels: {}, model: null, pending: false, on: true, idleMinutes, checked: files ? {} : checked, settings: RECOMMENDED, worked: null, speeds: [] }
+      this.missed = []
       if (existsSync(this.root)) this.write({})
       await this.onRemoved()
       this.set('none')
@@ -546,13 +701,8 @@ export class Strata {
   async dispose(): Promise<void> { this.closed = true; clearInterval(this.timer); await this.halt() }
 }
 
-/** Strata's own settings for this model, with Zorqel's rules on top. No key is written here. */
-export function profile(own: Record<string, unknown>, lower: Record<string, number>): Record<string, unknown> {
-  const { api_key: _key, ...rest } = own, args = Array.isArray(own.args) ? own.args.map(String) : []
-  for (const [name, value] of Object.entries(lower)) { const i = args.indexOf(name); if (i >= 0) args[i + 1] = String(value); else args.push(name, String(value)) }
-  // No conversation on the disk, no repairs that nobody sees, and no browser window.
-  return { ...rest, args, host: '127.0.0.1', open_browser: false, conversation_spill_persist: false, tool_call_recovery: false, tool_markup_retry: false }
-}
+/** Settings from the file, or null when they are damaged. */
+const known = (raw: unknown): LoadSettings | null => { try { return raw ? checkLoad(raw) : null } catch { return null } }
 
 const last = (log: string[]): string => { const line = log.findLast((l) => /error|failed|\[X\]/i.test(l)); return line ? ` It said: ${line.trim().slice(0, 300)}` : '' }
 const freePort = (): Promise<number> => new Promise((resolve, reject) => { const s = createServer(); s.once('error', reject); s.listen(0, '127.0.0.1', () => { const { port } = s.address() as AddressInfo; s.close(() => resolve(port)) }) })

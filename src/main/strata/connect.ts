@@ -16,7 +16,15 @@ export function connectStrata(strata: Strata, connections: Connections, gateway:
     await connections.readContext(id)
     connections.onChange()
   }
-  strata.onStarted = async () => { const id = ref(); if (id) await connections.readContext(id) }
+  strata.onStarted = async () => {
+    const id = ref()
+    if (!id) return
+    // Whether it sees pictures depends on how it was loaded.
+    connections.setDetected(id, { images: strata.sees() ? 'yes' : 'no' })
+    await connections.readContext(id)
+    connections.onChange()
+  }
+  strata.speak = async (step, signal) => { const id = ref(); if (!id) throw new Error('The model is not in the list of models.'); await gateway.measure(id, step.prompt, step.tokens, signal) }
   // The lists in the window are read again.
   strata.onRemoved = async () => { await connections.showBuiltIn(false); connections.onChange() }
 }

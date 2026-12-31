@@ -184,8 +184,8 @@ export function App() {
             {group('Older', rest.filter((c) => c.updatedAt < day - 6 * 864e5))}
           </>}
         </div></>}
-        {view !== 'settings' && <LocalNotice onOpen={() => openSettings('Local models')} />}
-        {view !== 'settings' && <ShareNotice onOpen={() => openSettings('Local models')} />}
+        {view !== 'settings' && <LocalNotice onOpen={() => openSettings('Models')} />}
+        {view !== 'settings' && <ShareNotice onOpen={() => openSettings('Models')} />}
         <UpdateNotice />
         <button type="button" className="ghost settings-link" aria-current={view === 'settings' ? 'page' : undefined} onClick={() => openSettings()}><Icon name="gear" /> Settings</button>
       </nav>

@@ -12,7 +12,7 @@ export function useShare(): ShareState | null {
 
 const nameOf = (n: ShareNetwork) => `${n.id} (${n.address})${n.encrypted ? ', encrypted' : ''}`
 
-/** Settings, Local models: the user's other devices can use the model on this PC. */
+/** Settings, Models: the user's other devices can use the model on this PC. */
 export function SharePart({ model }: { model: string }) {
   const state = useShare()
   const [chosen, setChosen] = useState<string | null>(null)

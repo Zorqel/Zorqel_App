@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test'
 import { CARD, strataKit } from '../strata-kit'
 import { actions, launch, type Running } from './launch'
 
-// Settings, Local models: with a stand-in for the engine, which behaves as mode.json says.
+// Settings, Models: with a stand-in for the engine, which behaves as mode.json says.
 test.describe.configure({ mode: 'serial' })
 // A short name, because the engine's paths are long.
 const dir = mkdtempSync(path.join(tmpdir(), 'zl-')), file = path.join(dir, 'model.gguf')
@@ -15,12 +15,12 @@ const { say, shot, finished, replies } = actions(() => app, () => '')
 const card = () => app.page.getByRole('tabpanel').getByRole('region').first()
 const button = (name: string) => card().getByRole('button', { name, exact: true })
 const state = () => app.page.evaluate(async () => (await (window as any).zorqel.invoke('strata.get')).value)
-const openPage = async () => { await app.page.getByRole('button', { name: 'Settings', exact: true }).click(); await app.page.getByRole('tab', { name: 'Local models' }).click() }
+const openPage = async () => { await app.page.getByRole('button', { name: 'Settings', exact: true }).click(); await app.page.getByRole('tab', { name: 'Models' }).click() }
 
 test.beforeAll(async () => {
   kit = await strataKit(['1.0.0'])
   const standIn = path.join(kit.dir, 'stand-in.json')
-  writeFileSync(standIn, JSON.stringify({ releases: kit.releases, model: kit.options.model, models: kit.get.folder, hardware: CARD, python: process.execPath, pause: 10, startMs: 20_000, minuteMs: 100, pick: kit.files }))
+  writeFileSync(standIn, JSON.stringify({ releases: kit.releases, model: kit.rich, models: kit.get.folder, hardware: CARD, python: process.execPath, pause: 10, startMs: 20_000, minuteMs: 100, pick: kit.files }))
   process.env.ZORQEL_TEST_STRATA = standIn
   app = await launch(dir)
 })
@@ -88,14 +88,14 @@ test('Connections says where the built-in model is set up, and offers nothing th
   const { page } = app
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const built = page.getByRole('region', { name: 'Built-in model' })
-  await expect(built).toContainText('Local models')
+  await expect(built).toContainText('Models')
   await expect(built.getByRole('button', { name: 'Remove' })).toHaveCount(0)
   await expect(built.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0)
   await expect(built).not.toContainText('127.0.0.1')
 })
 
 test('stops, starts, restarts, and says why it does not start', async () => {
-  await app.page.getByRole('tab', { name: 'Local models' }).click()
+  await app.page.getByRole('tab', { name: 'Models' }).click()
   await card().getByLabel(/Take it out of memory after/).selectOption('0')
   if ((await state()).phase === 'asleep') await button('Load now').click()
   await expect(button('Restart')).toBeVisible({ timeout: 15_000 })
@@ -142,6 +142,70 @@ test('shows how the model is doing, and what it does not know', async () => {
   kit.mode()
   await button('Start').click()
   await expect(button('Restart')).toBeVisible({ timeout: 15_000 })
+})
+
+test('changes how the model is loaded, with pictures, and says what the engine got', async () => {
+  const { page } = app, load = page.getByRole('region', { name: 'Load settings' }), save = load.getByRole('button', { name: 'Save and reload' }), got = () => kit.starts().at(-1).profile
+  await expect(load.getByLabel('Drafting')).toHaveValue('')
+  await expect(load).toContainText('Recommended (131,072)')
+  await expect(load).toContainText('takes about 1.3 GB of memory')
+  await expect(save).toBeDisabled()
+  await shot('load-settings')
+  await load.getByLabel('Context', { exact: true }).selectOption({ label: '65,536 tokens' })
+  await expect(load).toContainText('takes about 0.6 GB of memory')
+  await load.getByLabel('Pictures').selectOption({ label: 'Read by the graphics card' })
+  await expect(load).toContainText('downloaded first: 49 KB from Hugging Face')
+  await save.click()
+  await expect(save).toBeDisabled()
+  await expect.poll(async () => (await state()).phase, { timeout: 20_000 }).toBe('ready')
+  expect(got()).toMatchObject({ vision: { gpu: true }, qwen4_mtp_spec: 3 })
+  expect(got().args.join(' ')).toContain('--max-context 65536')
+  // Chat takes pictures now.
+  expect(await page.evaluate(async () => (await (window as any).zorqel.invoke('models.list')).value.find((m: any) => m.connectionId === 'built-in').images)).toBe('yes')
+})
+
+test('finds expert settings, takes them as text, and refuses what is not allowed', async () => {
+  const load = app.page.getByRole('region', { name: 'Load settings' }), text = load.getByRole('textbox', { name: /Settings that differ/ })
+  await load.getByText('Expert settings', { exact: true }).click()
+  await expect(load.getByLabel('Effort by default')).toBeVisible()
+  await shot('load-expert')
+  await load.getByRole('searchbox').fill('thinking')
+  await expect(load.getByLabel('Thinking limit')).toBeVisible()
+  await expect(load.getByLabel('Min P')).toHaveCount(0)
+  await load.getByLabel('Thinking limit').fill('500')
+  await load.getByRole('button', { name: 'JSON' }).click()
+  await expect(text).toHaveValue(/"thinkingLimit": 500/)
+  await text.fill('{ "host": "0.0.0.0" }')
+  await load.getByRole('button', { name: 'Use this text' }).click()
+  await expect(load.getByRole('alert')).toContainText('"host" is not a setting')
+  await text.fill('{ "effort": "low", "drafting": 0 }')
+  await load.getByRole('button', { name: 'Use this text' }).click()
+  await shot('load-json')
+  await load.getByRole('button', { name: 'Save and reload' }).click()
+  await expect.poll(() => kit.starts().at(-1).profile.effort, { timeout: 20_000 }).toBe('low')
+  expect(kit.starts().at(-1).profile).not.toHaveProperty('vision')
+  await expect(button('Restart')).toBeVisible({ timeout: 15_000 })
+})
+
+test('measures the speed, says when settings do not fit, and goes back to the last that worked', async () => {
+  const load = app.page.getByRole('region', { name: 'Load settings' })
+  await load.getByRole('button', { name: 'Test speed' }).click()
+  const row = load.locator('tbody tr').first()
+  await expect(row).toContainText('Drafting: Off, Effort by default: Low', { timeout: 20_000 })
+  await expect(row).toContainText('2,000')
+  await shot('load-speed')
+  kit.mode({ maxContext: 131_072 })
+  await load.getByLabel('Context', { exact: true }).selectOption({ label: '262,144 tokens' })
+  await expect(load.getByRole('button', { name: 'Test speed' })).toBeDisabled()
+  await load.getByRole('button', { name: 'Save and reload' }).click()
+  await expect(card().getByRole('alert')).toContainText('These settings need more memory', { timeout: 20_000 })
+  await shot('load-too-much')
+  await load.getByRole('button', { name: 'Use the last settings that worked' }).click()
+  await expect(button('Restart')).toBeVisible({ timeout: 20_000 })
+  kit.mode()
+  await load.getByRole('button', { name: 'Reset settings' }).click()
+  await load.getByRole('button', { name: 'Save and reload' }).click()
+  await expect.poll(async () => { const s = await state(); return [s.phase, s.settings.effort, s.settings.drafting] }, { timeout: 20_000 }).toEqual(['ready', null, null])
 })
 
 test('deletes the engine and the files it downloaded, after asking', async () => {

@@ -158,6 +158,9 @@ export const schemas = {
   'strata.restart': z.void(),
   'strata.back': z.void(),
   'strata.idle': z.number().int().min(0).max(1440),
+  /** Checked by the same list that the page shows. */
+  'strata.settings': z.record(z.string().max(60), z.union([z.string().max(60), z.number(), z.boolean(), z.null()])),
+  'strata.speed': z.void(),
   /** files: also the model, when Zorqel downloaded it. */
   'strata.remove': z.object({ files: z.boolean() }),
   'strata.monitor': z.void(),
@@ -288,6 +291,8 @@ export interface Results {
   'strata.restart': void
   'strata.back': void
   'strata.idle': void
+  'strata.settings': void
+  'strata.speed': void
   'strata.remove': void
   'strata.monitor': Monitor
   'share.get': ShareState
