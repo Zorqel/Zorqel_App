@@ -36,6 +36,10 @@ static class Stage {
     [DllImport("user32.dll")] static extern bool GetKeyboardState(byte[] keys);
     [DllImport("user32.dll")] static extern bool SetKeyboardState(byte[] keys);
     [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    [DllImport("kernel32.dll")] static extern IntPtr OpenThread(uint rights, bool inherit, uint id);
+    [DllImport("kernel32.dll")] static extern int SuspendThread(IntPtr thread);
+    [DllImport("kernel32.dll")] static extern int ResumeThread(IntPtr thread);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] static extern IntPtr GetWindowDpiAwarenessContext(IntPtr window);
     [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
@@ -154,6 +158,13 @@ static class Stage {
     }
     static void Held(bool down) { var keys = new byte[256]; GetKeyboardState(keys); keys[1] = (byte)(down ? 0x80 : 0); SetKeyboardState(keys); }
     static IntPtr last;
+    /// Places the movement and the click while the window's thread stands still. If it woke up in between, Windows would tell it first that
+    /// the real mouse is elsewhere, and the click would count there.
+    static void Press(uint thread, IntPtr at) {
+        var t = OpenThread(0x2, false, thread); bool still = t != IntPtr.Zero && SuspendThread(t) >= 0;
+        try { PostMessage(last, 0x200, IntPtr.Zero, at); PostMessage(last, 0x201, (IntPtr)1, at); }
+        finally { if (still) ResumeThread(t); if (t != IntPtr.Zero) CloseHandle(t); }
+    }
     /// x and y in parts of a thousand of the inside of the window, so the size of the picture does not matter.
     public static bool Click(int x, int y) {
         var w = Main_(); if (w == IntPtr.Zero) return false;
@@ -177,7 +188,7 @@ static class Stage {
             // A list that folded out holds the mouse from the start. The main window only does so once the button is down, and has to open lists at the right place.
             if (joined && tk && !main) { away.Go(); Thread.Sleep(30); }
             if (joined) Held(true);
-            PostMessage(last, 0x200, IntPtr.Zero, at); PostMessage(last, 0x201, (IntPtr)1, at);
+            Press(its, at);
             // Windows sometimes sets the button back when the user moves the real mouse. So it is held down again until tkinter has seen it.
             for (int i = 0; i < 6; i++) { Thread.Sleep(10); if (joined && tk) { Held(true); PostMessage(last, 0x200, (IntPtr)1, i % 2 == 0 ? near : at); } }
             // Windows has told it about the user's real mouse by now, so the pointer first comes back, still held.
