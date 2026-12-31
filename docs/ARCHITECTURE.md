@@ -46,6 +46,7 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 | `download.ts` | Large downloads that go on later, with a checksum |
 | `hardware.ts` | What this PC has, and how the model will run |
 | `strata.ts` | Gets the model and the engine, starts, stops, unloads and goes back. The only code that runs Strata |
+| `monitor.ts` | Reads the engine's numbers about itself and the PC. What is missing stays missing |
 | `connect.ts` | Makes the built-in model one of Zorqel's models, and says when memory is short |
 
 | `src/main/brain/` | Job |
@@ -77,7 +78,7 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 
 **The built-in engine stays in its place.** Strata runs in its own process, with a folder of its own as its user folder and nothing of the user's environment. Its list of packages must have the tested checksum and the right signature. It listens on 127.0.0.1 with a key that is new for each start and is only in memory. Zorqel ends only the process it started, and the engine ends itself when Zorqel is gone. A model call loads it when it unloaded itself, but not when the user stopped it. See D41 to D43.
 
-**Other devices reach only the model.** `share.ts` listens on the one network that the user chose. It checks the key before it reads anything else, knows three requests (list, limits, chat), and builds each chat request anew from allowed parts. The request then takes the normal way through the gateway. See D44.
+**Other devices reach only the model.** `share.ts` listens on the one network that the user chose. It checks the key before it reads anything else, knows four requests (list, limits, monitor, chat), and builds each chat request anew from allowed parts. The request then takes the normal way through the gateway. See D44.
 
 **The two models never talk.** `rescue.ts` writes the report from records, holds the 300 words, and composes the message. `brain.ts` pauses the main model after its running step, starts a new conversation, and watches the failing command. Only that command, or a verified result, marks a problem as solved.
 

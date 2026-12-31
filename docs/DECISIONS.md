@@ -639,9 +639,22 @@ Built without a page, so nothing of it is visible yet. The page and the download
 - **Start with Windows** is only in the installed app. A copy with a data folder of its own does not offer it, because Windows would start it with the normal folder. It starts without a window only while sharing is on. The uninstaller removes it.
 - **Not encrypted at home.** The page says so before sharing is turned on. A certificate of our own would only add warnings that people learn to click away, so Tailscale is the recommended way, as the specification says.
 - **Tailscale was not tried.** Its network is found by its name. The owner decided not to install it for this step.
-- **The read-only monitor** for other devices comes with step 5.
+- **The read-only monitor** for other devices came with step 5 (D45).
 - **An own port and an own key,** as the owner wanted. A random key stays the normal choice. An own one needs 16 characters, 8 of them different, because everyone in the network can try keys.
 - **The tray** shows Zorqel's logo from its own file. Asking Windows for the picture of the program gave a general one. There is no message any more when the window closes. The question before sharing is turned on still says that Zorqel stays.
 - **Found by the owner: files that were already there were not used.** "Download them" is selected first, and a folder chosen there was only the place for a new download. Now Zorqel looks for the model in each chosen folder and a little below it, also in the folders of Hugging Face, and uses it. If it is not there, the page says so at once.
 
 **On the real card,** without administrator rights, on one PC: a second Zorqel read the context of 131,072 tokens, got its answer and made a tool call. The first sign of an answer came after 0.17 s through sharing and 0.04 s directly. With three requests at once, one of which was cancelled after 3 s, the other two were done 0.6 to 0.7 s later. Two runs each, so these are hints.
+
+## D45. Strata, step 5: the monitor (2026-12-31)
+
+- **Where:** on the page Local models. On another Zorqel, in the setup of the shared model, next to "Server info".
+- **Only what the engine says.** Its page `/v1/telemetry` has state, speeds, context, requests, graphics memory, card use, temperature and memory. A missing value is "Not available". While nothing runs there is no speed, so the page shows the one of the last answer and says so.
+- **Two limits of the engine.** When it begins to read a long text, it gives no speed at first. It also did not count a waiting request, so Zorqel counts the waiting ones itself.
+- **Looking costs nothing.** The page reads every 2 seconds and only while it is visible. The engine is asked at most once a second, no matter how many look. A look never loads the model and never keeps it loaded.
+- **For other devices** there is one more page, with the key: the same numbers and nothing else. No texts, folders, addresses or keys. It only reads.
+- **Other servers** are asked at most once a minute whether they have such a page. Cloud providers never are.
+- **Messages on the other device.** While the model loads, the chat says so. A busy own server is no longer called a provider that limits requests. A PC that is off or asleep, and a lost connection, had their messages before.
+- **Mistake found:** the warning before a test in Brain never saw the graphics memory, because the real engine reports it in another place than expected. The fake engine in the tests had the same mistake. Both now follow what the real one answered.
+
+**On the real card,** without administrator rights: 14.3 of 16.0 GB of graphics memory, 99% use and 55 °C while writing, and a second Zorqel saw the same. Five answers of 600 tokens each: 92.8 tokens/s without looking and 93.2 with it (92.2 to 93.2, and 92.8 to 93.6), so no difference could be measured. A sleeping PC and a second device were not tried.
