@@ -63,6 +63,7 @@ const LONGEST = 60
 /** Packages, unpacked engine and prepared data, with some room. */
 const ENGINE_NEEDS = 4 * 1024 ** 3
 const OWN_FOLDER = 'Zorqel models'
+const stampOf = (file: string): string => { const s = statSync(file); return `${s.size}-${s.mtimeMs}` }
 const BUSY = 'The built-in model is busy. Wait until this step is done, or stop it.'
 const system = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32')
 
@@ -183,11 +184,13 @@ export class Strata {
       return n + Math.max(0, f.size - (have ? statSync(have).size : 0))
     }, 0)
   }
+  /** Bytes for the part for pictures that are still to be downloaded. */
+  private morePictures(folder: string): number { const p = this.model.pictures; return p && this.saved.settings.pictures !== 'off' && !this.pictureFile(folder) ? p.size : 0 }
   /** Why it does not fit there, or null. The model may go to another drive than the engine. */
   private async problem(place: Place, onEngineDrive: number): Promise<string | null> {
     if (path.join(this.folder(this.releases[0]!.version), 'c').length > LONGEST) return `Zorqel's folder ${this.root} has a name that is too long for the engine. Windows allows only a certain length.`
-    const drive = (p: string) => path.parse(path.resolve(p)).root, model = place.own ? this.missing(place.folder) : 0, engine = this.installed(this.releases[0]!.version) ? 0 : ENGINE_NEEDS
-    const same = drive(place.folder).toLowerCase() === drive(this.root).toLowerCase(), needs = [{ at: this.root, bytes: engine + (same ? model : 0), free: onEngineDrive }]
+    const drive = (p: string) => path.parse(path.resolve(p)).root, model = (place.own ? this.missing(place.folder) : 0) + (place.own ? this.morePictures(place.folder) : 0), engine = this.installed(this.releases[0]!.version) ? 0 : ENGINE_NEEDS
+    const same = drive(place.folder).toLowerCase() === drive(this.root).toLowerCase(), needs = [{ at: this.root, bytes: engine + (same ? model : 0) + (place.own ? 0 : this.morePictures(place.folder)), free: onEngineDrive }]
     if (!same && model) needs.push({ at: place.folder, bytes: model, free: await (this.options.free ?? freeSpace)(place.folder).catch(() => 0) })
     const short = needs.find((n) => n.free < n.bytes)
     return short ? `There is not enough space on drive ${drive(short.at)} ${amount(short.bytes)} are needed, and ${amount(short.free)} are free.` : null
@@ -223,6 +226,7 @@ export class Strata {
     return {
       level, tested, reason, note, problem: await this.problem({ folder: at, own: !reuse }, pc.free), folder: at, home: this.root, needs: ENGINE_NEEDS,
       model: { name, by, licence, page, size: reuse ? 0 : this.missing(at) },
+      pictures: this.model.pictures ? { name: 'The part for pictures', by, licence, page, size: this.morePictures(at) } : null,
       engine: { name: `Strata ${release.version}`, by: 'the Strata project', licence: use?.backend === 'cuda' ? 'MIT, and its parts by NVIDIA have their own licence' : 'MIT, and its parts by AMD have MIT and similar licences', page: 'https://github.com/Niko1221/Strata', size: (use && release.sizes[use.variant || use.backend]) ?? null }
     }
   }
@@ -259,6 +263,7 @@ export class Strata {
         const engine = await this.get(release, verdict.use, home, signal)
         if (verdict.use.backend === 'hip') await this.tryCard(engine, home, verdict.card!, signal)
         if (place.own) await this.files(place, signal)
+        await this.defaultPictures(signal)
         await this.prepare(release, place.folder, home, signal)
         // The version before stays in use until the new one has answered.
         await this.end()
@@ -528,25 +533,39 @@ export class Strata {
 
   // ---- parts that some settings need ----
 
-  private pictureFile(): string | null {
-    const p = this.model.pictures, { folder } = this.saved.model ?? {}
+  private pictureFile(folder = this.saved.model?.folder): string | null {
+    const p = this.model.pictures
     if (!p) return null
     // Next to the model, or one folder above it, as on Hugging Face.
     return [folder, folder && path.dirname(folder), path.join(this.root, 'pictures')].flatMap((d) => (d ? [path.join(d, p.name)] : [])).find((f) => { try { return statSync(f).size === p.size } catch { return false } }) ?? null
   }
+  /** The part for pictures that is already there, but only with the right checksum. */
+  private async rightPictures(signal: AbortSignal): Promise<string | null> {
+    const file = this.pictureFile(), p = this.model.pictures
+    if (!file || !p) return null
+    if (this.saved.checked[file] === stampOf(file)) return file
+    if ((await hashOf(file, signal, (n) => this.set(this.installing ? 'installing' : 'starting', 'Checking the part for pictures', n, p.size))) !== p.sha256) return null
+    this.write({ checked: { ...this.saved.checked, [file]: stampOf(file) } })
+    return file
+  }
   /** Finds the part for pictures, or downloads it. A file of the user is only read. */
   private async getPictures(signal: AbortSignal): Promise<void> {
-    const p = this.model.pictures, stamp = (f: string) => { const s = statSync(f); return `${s.size}-${s.mtimeMs}` }
+    const p = this.model.pictures
     if (!p) throw new Error('This model cannot see pictures.')
+    if (await this.rightPictures(signal)) return
     const found = this.pictureFile(), place = this.saved.model, folder = place?.own ? place.folder : path.join(this.root, 'pictures'), to = path.join(folder, p.name)
-    if (found && this.saved.checked[found] === stamp(found)) return
-    if (found && (await hashOf(found, signal, (n) => this.set('installing', 'Checking the part for pictures', n, p.size))) === p.sha256) { this.write({ checked: { ...this.saved.checked, [found]: stamp(found) } }); return }
     if (found && found !== to) throw new Error(`${p.name} in ${path.dirname(found)} is not the file that was tested with Zorqel, or it is damaged. Move it away, and Zorqel downloads the right one.`)
     mkdirSync(folder, { recursive: true })
     const have = existsSync(`${to}.part`) ? statSync(`${to}.part`).size : 0, free = await (this.options.free ?? freeSpace)(folder)
     if (free < p.size - have) throw new Error(`There is not enough space on drive ${path.parse(folder).root} ${amount(p.size - have)} are needed, and ${amount(free)} are free.`)
     await download(this.fetch, { name: 'The part for pictures', url: p.url, size: p.size, sha256: p.sha256 }, to, { signal, onProgress: (n) => this.set('installing', 'Downloading the part for pictures', n, p.size), ...(this.options.pause !== undefined ? { pause: this.options.pause } : {}) })
-    this.write({ checked: { ...this.saved.checked, [to]: stamp(to) } })
+    this.write({ checked: { ...this.saved.checked, [to]: stampOf(to) } })
+  }
+  /** Pictures are on by default, but only somebody who chose them has to wait for them. Without their part the model still works. */
+  private async defaultPictures(signal: AbortSignal): Promise<void> {
+    if (!this.model.pictures || this.saved.settings.pictures !== null) return
+    await this.getPictures(signal).catch(() => {})
+    signal.throwIfAborted()
   }
   /** Strata's own tool copies the draft layer out of the model file. That takes seconds, and nothing is downloaded. */
   private async getDraft(home: string, model: string, signal: AbortSignal): Promise<string | null> {
@@ -573,9 +592,9 @@ export class Strata {
       const folder = await this.getDraft(home, model, signal)
       if (folder) parts.draft = { folder, ahead }; else notes.push('no drafting, because its part could not be made')
     }
-    if (settings.pictures && settings.pictures !== 'off') {
-      const file = this.pictureFile()
-      if (file) parts.pictures = { file }; else notes.push('no pictures, because their part is gone. Save the settings again to get it')
+    if (this.model.pictures && settings.pictures !== 'off') {
+      const file = await this.rightPictures(signal)
+      if (file) parts.pictures = { file }; else notes.push('no pictures, because their part is missing. Choose "Read by the graphics card" and save, and Zorqel downloads it')
     }
     return { parts, notes }
   }
@@ -588,10 +607,13 @@ export class Strata {
     return (this.loading = this.only(async (signal) => {
       const { current, on } = this.saved
       if (!current) throw new Error('The built-in model is not installed.')
-      if (settings.pictures && settings.pictures !== 'off') try { await this.getPictures(signal) } catch (e) {
-        // The model goes on as before.
-        this.set(this.live ? 'ready' : this.rest(), `${signal.aborted ? 'Stopped.' : (e as Error).message} The settings did not change.`)
-        throw signal.aborted ? new Error('Stopped.') : e
+      if (settings.pictures !== 'off' && (settings.pictures || this.model.pictures)) try { await this.getPictures(signal) } catch (e) {
+        // Nobody asked for them, so the other settings are used without them.
+        if (settings.pictures || signal.aborted) {
+          // The model goes on as before.
+          this.set(this.live ? 'ready' : this.rest(), `${signal.aborted ? 'Stopped.' : (e as Error).message} The settings did not change.`)
+          throw signal.aborted ? new Error('Stopped.') : e
+        }
       }
       this.installing = false
       // Before the settings are saved, so the page never shows them as loaded while the old engine still ends.

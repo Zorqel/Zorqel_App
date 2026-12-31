@@ -59,8 +59,10 @@ describe('what the engine gets', () => {
   it('stays as Strata chose it, with drafting as recommended', () => {
     expect(profile(own, {})).toMatchObject({ args: own.args, drafting: 'off', mtp: false, effort: 'high', host: '127.0.0.1' })
     const p = profile(own, {}, RECOMMENDED, parts)
-    expect(p).toMatchObject({ args: own.args, drafting: 'mtp', mtp: true, qwen4_mtp: 'D', qwen4_mtp_mode: 'on', qwen4_mtp_spec: 3 })
-    expect(p).not.toHaveProperty('vision')
+    expect(p).toMatchObject({ args: [...own.args, '--vision'], drafting: 'mtp', mtp: true, qwen4_mtp: 'D', qwen4_mtp_mode: 'on', qwen4_mtp_spec: 3 })
+    expect(p.vision, 'the graphics card reads pictures').toMatchObject({ gpu: true, mmproj: 'P' })
+    expect(profile(own, {}, RECOMMENDED, { ...parts, pictures: null })).not.toHaveProperty('vision')
+    expect(profile(own, {}, set({ pictures: 'off' }), parts)).not.toHaveProperty('vision')
     expect(p).not.toHaveProperty('api_key')
     expect(profile(own, {}, set({ drafting: 0 }), parts)).toMatchObject({ drafting: 'off', mtp: false })
   })
@@ -83,7 +85,11 @@ describe('what the engine gets', () => {
     expect(low.user_args).toEqual(['--vram-reserve-mib', '4096'])
     expect(less(at(0), at(0))).toEqual([])
     expect(less(at(0), low)).toEqual(expect.arrayContaining(['no drafting', 'one answer at a time', 'pictures read by the processor']))
-    expect(less(profile(own, {}), profile(own, LEVELS[3]!.args))[0]).toBe('a context of 65,536 instead of 131,072 tokens')
+    // Pictures go to the processor before drafting is given up.
+    const some = LEVELS.findIndex((l) => l.plain === 'pictures')
+    expect(less(at(some - 1), at(some))).toEqual(['pictures read by the processor'])
+    expect(some).toBeLessThan(LEVELS.findIndex((l) => l.plain === true))
+    expect(less(profile(own, {}), profile(own, LEVELS.find((l) => l.args['--max-context'] === 65_536)!.args))[0]).toBe('a context of 65,536 instead of 131,072 tokens')
   })
 })
 
@@ -98,7 +104,7 @@ describe('changing them', () => {
     expect(readFileSync(path.join(kit.files, 'drafts.txt'), 'utf8')).toBe('made\n')
     await s.configure({ drafting: 0 })
     expect(started()).not.toHaveProperty('qwen4_mtp')
-    expect(kit.asked.some((a) => a.url.startsWith('/model/'))).toBe(false)
+    expect(kit.asked.some((a) => a.url === '/model/model.gguf')).toBe(false)
   })
   it('runs without drafting when its part cannot be made, and says so', async () => {
     const { kit, s } = await setUp({}, false)
@@ -106,12 +112,12 @@ describe('changing them', () => {
     await s.install(kit.mine)
     expect(s.state()).toMatchObject({ phase: 'ready', less: ['no drafting, because its part could not be made'] })
   })
-  it('downloads the part for pictures once, and the model then sees them', async () => {
-    const { kit, s, model, ask, started, make, app } = await setUp()
-    expect(model().images).toBe('no')
-    await expect(ask([PNG])).rejects.toThrow('cannot read images')
-    expect(s.state().can.pictures).toEqual({ size: kit.rich.pictures!.size })
-    await s.configure({ pictures: 'card' })
+  it('sees pictures from the start, and downloads the part for them once', async () => {
+    const { kit, s, model, ask, started, make, app } = await setUp({}, false)
+    expect((await s.offer(kit.files, true)).pictures, 'the size is shown before').toMatchObject({ size: kit.rich.pictures!.size })
+    await s.install(kit.mine)
+    expect(s.state()).toMatchObject({ settings: RECOMMENDED, less: [] })
+    expect(started().vision).toMatchObject({ gpu: true })
     expect(model().images).toBe('yes')
     expect(await ask([PNG])).toBe('Hello from 1.0.0')
     // Not into the user's own folder.
@@ -121,27 +127,38 @@ describe('changing them', () => {
     // Also after Zorqel was closed.
     await s.dispose()
     const next = make()
-    expect(next.state().settings).toEqual(set({ pictures: 'card' }))
+    expect(next.state().settings).toEqual(RECOMMENDED)
     expect(await ask([PNG])).toBe('Hello from 1.0.0')
     await next.configure({ pictures: 'off' })
     expect(model().images).toBe('no')
+    await expect(ask([PNG])).rejects.toThrow('cannot read images')
     expect(kit.asked.filter((a) => a.url === '/model/eyes.gguf')).toHaveLength(1)
     await next.remove({ files: true })
     expect([existsSync(file), next.state().settings, app.connections.models().length]).toEqual([false, RECOMMENDED, 0])
   })
   it('uses a picture part that lies next to the model or above it, and never a wrong one', async () => {
-    const { kit, s, started } = await setUp(), beside = path.join(kit.files, 'eyes.gguf'), above = path.join(kit.dir, 'eyes.gguf')
+    const { kit, s, started } = await setUp({}, false), beside = path.join(kit.files, 'eyes.gguf'), above = path.join(kit.dir, 'eyes.gguf')
     writeFileSync(above, kit.served.get('/model/eyes.gguf')!)
+    await s.install(kit.mine)
+    expect(started().vision).toMatchObject({ gpu: true, mmproj: above })
     await s.configure({ pictures: 'processor' })
     expect(started().vision.mmproj).toBe(above)
     writeFileSync(beside, Buffer.alloc(kit.rich.pictures!.size, 'x'))
     await expect(s.configure({ pictures: 'card' })).rejects.toThrow('is not the file that was tested')
     expect(s.state()).toMatchObject({ phase: 'ready', settings: set({ pictures: 'processor' }) })
+    // The default does not use it either, and says why there are none.
+    await s.configure({})
+    expect(started()).not.toHaveProperty('vision')
+    expect(s.state()).toMatchObject({ phase: 'ready', less: [expect.stringContaining('no pictures')] })
     expect(existsSync(beside)).toBe(true)
     expect(kit.asked.some((a) => a.url === '/model/eyes.gguf')).toBe(false)
   })
   it('keeps the settings and the running model when the download fails or the disk is full', async () => {
-    const free = { now: 1e12 }, { kit, s, ask } = await setUp({ free: async () => free.now })
+    const free = { now: 1e12 }, { kit, s, ask, model } = await setUp({ free: async () => free.now }, false)
+    // Only the part for pictures is missing on the server. The model is installed without it.
+    kit.served.delete('/model/eyes.gguf')
+    await s.install(kit.mine)
+    expect([s.state().phase, model().images, s.state().less]).toEqual(['ready', 'no', [expect.stringContaining('no pictures')]])
     kit.net.off = true
     await expect(s.configure({ pictures: 'card' })).rejects.toThrow()
     expect(s.state()).toMatchObject({ phase: 'ready', settings: RECOMMENDED })
@@ -176,13 +193,17 @@ describe('changing them', () => {
     expect(s.state()).toMatchObject({ lowered: false, less: [] })
   })
   it('lets a message wait while it loads again, and keeps the model when only the download is stopped', async () => {
-    const { kit, s, ask, answers } = await setUp()
+    const { kit, s, ask, answers } = await setUp({}, false), eyes = kit.served.get('/model/eyes.gguf')!
+    // The part for pictures is not there yet, so it can be downloaded below.
+    kit.served.delete('/model/eyes.gguf')
+    await s.install(kit.mine)
     kit.mode({ loads: 1500 })
     const change = s.configure({ context: 32_768 })
     await expect.poll(() => s.state().phase).toBe('starting')
     expect(() => s.configure({})).toThrow('busy')
     expect(await ask()).toBe('Hello from 1.0.0')
     await change
+    kit.served.set('/model/eyes.gguf', eyes)
     kit.net.slow = true
     const pictures = s.configure({ pictures: 'card' }).catch((e) => e.message), { baseUrl } = s.address()!
     await expect.poll(() => s.state().done).toBeGreaterThan(0)

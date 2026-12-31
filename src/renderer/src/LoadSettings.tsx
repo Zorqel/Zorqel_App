@@ -18,8 +18,8 @@ export function LoadPart({ state }: { state: StrataState }) {
   const set = (key: LoadKey, value: unknown) => setForm((f) => ({ ...f, [key]: value }) as LoadSettings)
   const fits = (f: LoadField) => (f.group !== 'Drafting' && f.key !== 'drafting' ? true : can.drafting > 0) && (f.group !== 'Pictures' && f.key !== 'pictures' ? true : !!can.pictures)
   const save = (s: LoadSettings) => void run(async () => { checkLoad(s); await call('strata.settings', s as unknown as Record<string, string | number | boolean | null>) })
-  const wantsPictures = form.pictures !== null && form.pictures !== 'off', perToken = can.perToken?.[form.memory ?? 'int8'], context = form.context ?? can.context
-  const standard: Partial<Record<LoadKey, string>> = { context: can.context.toLocaleString('en-US'), drafting: `${can.drafting} ahead`, pictures: 'off', memory: 'normal', answers: 'one' }
+  const wantsPictures = form.pictures !== 'off', perToken = can.perToken?.[form.memory ?? 'int8'], context = form.context ?? can.context
+  const standard: Partial<Record<LoadKey, string>> = { context: can.context.toLocaleString('en-US'), drafting: `${can.drafting} ahead`, pictures: 'the graphics card', memory: 'normal', answers: 'one' }
   const field = (f: LoadField) => <Field key={f.key} field={f} value={form[f.key]} standard={standard[f.key]} onChange={(v) => set(f.key, v)} />
   return (
     <section className="card" aria-label="Load settings">

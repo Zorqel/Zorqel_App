@@ -68,6 +68,7 @@ function Offer() {
         </fieldset>
         <ul className="parts">
           <Part part={offer.model} use="The model itself." />
+          {offer.pictures && <Part part={offer.pictures} use="Lets the model see pictures. You can turn it off later." />}
           <Part part={offer.engine} use="The engine that runs the model. Zorqel uses nothing else of it." />
         </ul>
         <p className="hint">The engine goes to <span className="mono">{offer.home}</span> and needs up to {formatSize(offer.needs)} there. Everything is checked before it is used. The files come from Hugging Face and GitHub, which see your internet address.</p>

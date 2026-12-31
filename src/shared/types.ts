@@ -213,6 +213,8 @@ export interface StrataOffer {
   /** Why it cannot be installed there: the disk is too full, or the path too long. */
   problem: string | null
   model: StrataPart; engine: StrataPart
+  /** Lets the model see. null: this model cannot. */
+  pictures: StrataPart | null
   /** Where the model goes. */
   folder: string
   /** Where the engine goes, and the bytes it needs there. */
