@@ -1,5 +1,6 @@
 // Checks a shared model from another device: nothing answers without the key, and with it only the pages that are shared.
 // Usage: node scripts/share-check.mjs <address>. It asks for the key, does not show it, and writes it nowhere.
+// In PowerShell, with the key in the clipboard: Get-Clipboard | node scripts/share-check.mjs <address>
 import { createInterface } from 'node:readline'
 import { Writable } from 'node:stream'
 
@@ -7,7 +8,7 @@ const address = process.argv[2]
 if (!/^https?:\/\//.test(address ?? '')) { console.log('Usage: node scripts/share-check.mjs https://your-address/v1'); process.exit(2) }
 const root = address.replace(/\/+$/, '').replace(/\/v1$/, '')
 const key = await new Promise((resolve) => {
-  process.stdout.write('Key (it is not shown): ')
+  process.stdout.write(process.stdin.isTTY ? 'Paste the key and press Enter. Nothing appears while you do: ' : 'Reading the key.')
   const ask = createInterface({ input: process.stdin, output: new Writable({ write: (_c, _e, done) => done() }), terminal: !!process.stdin.isTTY })
   ask.question('', (line) => { ask.close(); process.stdout.write('\n'); resolve(line.trim()) })
 })
@@ -30,6 +31,7 @@ const all = async (list, run) => { for (let i = 0; i < list.length; i += 8) awai
 const first = await call('GET', '/v1/models', key)
 if (first.status !== 200) { console.log(`The address does not accept this key: ${first.status || first.text}. Check the address, the key, and that sharing is on.`); process.exit(1) }
 
+console.log('The key was accepted. This takes about a minute, because each wrong key makes the next answer slower.\n401 means refused, and 404 means not shared.')
 console.log('\nWithout a key, nothing may answer')
 await all([...SHARED, ...CLOSED, ['POST', '/v1/chat/completions']], async ([m, p]) => { const r = await call(m, p, null, hello); say(r.status === 401, `${m} ${p}: ${r.status || r.text}`) })
 console.log('\nWith a wrong key, nothing may answer')
