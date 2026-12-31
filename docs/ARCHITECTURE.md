@@ -44,8 +44,8 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 | `release.ts` | The tested version of Strata, its signed list of packages |
 | `download.ts` | Large downloads that go on later, with a checksum |
 | `hardware.ts` | What this PC has, and how the model will run |
-| `strata.ts` | Installs, starts, stops and goes back. The only code that runs Strata |
-| `connect.ts` | Makes the built-in model one of Zorqel's models |
+| `strata.ts` | Gets the model and the engine, starts, stops, unloads and goes back. The only code that runs Strata |
+| `connect.ts` | Makes the built-in model one of Zorqel's models, and says when memory is short |
 
 | `src/main/brain/` | Job |
 |---|---|
@@ -74,7 +74,7 @@ The reasons behind these choices are in [DECISIONS.md](DECISIONS.md).
 
 **Programs run in the sandbox.** `sandbox/sandbox.ts` builds the rules for each command, and `sandbox/helper.mjs` starts it with Microsoft's MXC in a process of its own with limits. `gate.ts` is the only way to allowed web sites. `trial.ts` tries out finished work: `relay.ts` and `site.ts` reach the program or its website without a network, `sandbox/Stage.cs` takes pictures and sends keys, `sandbox/Desk.cs` puts every program on a desktop of its own, and `sandbox/Guard.cs` hides what goes back to the normal one and keeps the test silent. `tryouts.ts` keeps the results, `downloads.ts` gets files from the internet. Keys, models and the engine stay outside. See D30 to D38.
 
-**The built-in engine stays in its place.** Strata runs in its own process, with a folder of its own as its user folder and nothing of the user's environment. Its list of packages must have the tested checksum and the right signature. It listens on 127.0.0.1 with a key that is new for each start and is only in memory. Zorqel ends only the process it started, and the engine ends itself when Zorqel is gone. See D41 and D42.
+**The built-in engine stays in its place.** Strata runs in its own process, with a folder of its own as its user folder and nothing of the user's environment. Its list of packages must have the tested checksum and the right signature. It listens on 127.0.0.1 with a key that is new for each start and is only in memory. Zorqel ends only the process it started, and the engine ends itself when Zorqel is gone. A model call loads it when it unloaded itself, but not when the user stopped it. See D41 to D43.
 
 **The two models never talk.** `rescue.ts` writes the report from records, holds the 300 words, and composes the message. `brain.ts` pauses the main model after its running step, starts a new conversation, and watches the failing command. Only that command, or a verified result, marks a problem as solved.
 

@@ -608,3 +608,20 @@ Built without a page, so nothing of it is visible yet. The page and the download
 **On the real card,** without administrator rights: installing from the packages of step 1 and the first start took 174 s, a later start 34 to 35 s, a stop 0.5 s. A thinking limit of 200 tokens held, and the model still answered. One small Brain task was done in 31 s, with its own tests passing. After a hard crash of the program that started it, everything was gone within 1.5 s. It had no connection to other computers. One run each, so these are hints.
 
 **The two failing tests of D41 are repaired.** Both were mistakes in the tests. One looked for a word that newer Python shows in its error message. The other used a window that was really empty.
+
+## D43. Strata, step 3: the "Local models" page (2026-12-31)
+
+- **The model** comes from one fixed revision on Hugging Face, with the checksums that Hugging Face publishes for it. A download can be paused and goes on after a restart, or when no data came for a minute. Only a file with the right checksum gets its real name.
+- **Files the user already has** are only read. Zorqel compares their full checksum once, and again when their size or time changed. Another version of the model is refused, because nobody tested it.
+- **Deleting** never touches files that Zorqel did not download. For a download to a place of the user's choice, Zorqel makes a folder "Zorqel models" there, so nothing else is in it.
+- **The model may be on another drive, the engine not.** Its paths must stay short. The folder is now `Zorqel\s`, which leaves room for Windows account names of up to 19 letters. With a longer one, the page says so and Install is off.
+- **Unloading** after 15 minutes without use, or 5, 30, 60 or never. The next message loads it again and waits for it. It does not unload during an answer or a Brain task. After the user's own Stop it stays off, also after a restart. Looking at a model never loads it.
+- **The real context size** is read again after each load, because it can be smaller when memory was short.
+- **Too little memory for a test in Brain:** below 1 GB of free memory the test is not started, below 2 GB, or 0.5 GB of graphics memory, there is a note. These limits are guesses.
+- **Stop, Restart, Go back and Delete** wait until no Brain task runs.
+- **The uninstaller** asks about the model and the engine. A model on another drive stays, and it says so.
+- **Not possible:** a percentage while Strata prepares the model. It reports none, so the page only says that it takes a few minutes.
+
+**On the real card,** without administrator rights, in a test copy started through the page: checking the user's 32 GB took 43 s, and both full checksums were right. Downloading the engine (926 MB) took 82 s, preparing the model 165 s, and the first load 38 s, so 5.6 minutes in all. Stop and Start worked. It unloaded after the idle time, and a new message got its answer after 35 s, with the loading. While loaded, about 12 GB of memory were free, and the card had 14.3 GB in use, against 0.7 GB before and after. The user's model files were not changed. One run each, so these are hints.
+
+**From the real Hugging Face:** 123 MB, paused, Zorqel closed and opened, 63 MB more, then deleted. The whole model was not downloaded, because that is 32 GB.

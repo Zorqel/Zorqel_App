@@ -11,7 +11,7 @@
 | Sandbox: in Brain with the visual test (D30 to D34), setup (D35), final tests (D37), own desktop (D38) | Done |
 | Public release 0.1.0-beta | Done |
 | 0.1.1-beta: first reports, packages, error log, updates (D39) | Done |
-| 0.2.0-beta: built-in local models with Strata (D40, SPEC 4.1, 4.2 and 8) | Steps 1 and 2 of 6 are done and approved (D41, D42). The engine has no page yet, so users do not see it. Next: the plan for step 3, the page and the model download |
+| 0.2.0-beta: built-in local models with Strata (D40, SPEC 4.1, 4.2 and 8) | Steps 1 and 2 of 6 are done and approved (D41, D42). Step 3, the "Local models" page (D43), is built and waits for approval. Then: step 4, sharing |
 
 Commands are in [CONTRIBUTING.md](../CONTRIBUTING.md). The reasons behind everything are in [DECISIONS.md](DECISIONS.md).
 
@@ -31,7 +31,7 @@ Commands are in [CONTRIBUTING.md](../CONTRIBUTING.md). The reasons behind everyt
 - The GitHub tool, which needs a token.
 - A PC without Git for Windows, very large projects, and screen readers.
 - Strata with its draft layer, with pictures, and on other graphics cards.
-- The built-in engine: its real download from GitHub inside Zorqel, a real second version to go back from, lower settings after a real lack of memory, and starting it from the finished app. The tests use a fake engine for these.
+- The built-in model: the whole download of 32 GB, a real second version to go back from, lower settings after a real lack of memory, a really full disk, another drive, and the installed app with its uninstaller. The tests use a fake engine for most of these.
 
 ## Good to know for the work
 
