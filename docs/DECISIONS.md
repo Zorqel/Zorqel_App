@@ -718,7 +718,7 @@ Back on the laptop. The owner approved the changes of `SPEC.md` in the first tab
 
 - **Driver and processor:** add the check. Done, see below.
 - **Settings the user just saved are not lowered:** stays. `SPEC.md` 4.1 now says so.
-- **One message for a sleeping PC and a lost connection, and Strata's set-up programs:** the app stays as it is. New words for `SPEC.md` are proposed and wait for a yes.
+- **One message for a sleeping PC and a lost connection, and Strata's set-up programs:** the app stays as it is. The owner approved new words for `SPEC.md` 4.1 and 4.2, so nothing from D47 is open any more.
 
 **Processor.** Strata's finished engine needs AVX2, FMA and F16C, and ends at once without them (its INSTALL page). Windows is asked for AVX2 (`IsProcessorFeaturePresent`), through PowerShell and once per start of Zorqel. Without AVX2 there is no installation. Windows cannot be asked for the other two this way, but Intel and AMD brought them no later than AVX2. When Windows gives no usable answer, the page says so and does not refuse.
 

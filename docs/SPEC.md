@@ -71,7 +71,7 @@ Electron security is required: context isolation on, Node integration off in the
 
 ### 4.1 Built-in local models
 
-- Zorqel is in control. It uses only the engine and the API server that belongs to it, never the engine's own app, chat, agent, tools or updates.
+- Zorqel is in control. It uses only the engine, the API server that belongs to it, and the engine's own programs for setting up and for preparing the draft layer. It never uses the engine's app, chat, agent, web tools or updates.
 - Optional. Without it, Zorqel works as before, and all other connections keep working.
 - The first version offers Qwen4 35B A3B only. The design allows more of the engine's models later.
 - **Check first:** graphics card, driver, processor, memory and disk space. Show "Runs well", "Will be slow" or "Too big" with the reason. Mark hardware that nobody has tested with Zorqel as "Not tested".
@@ -95,7 +95,7 @@ Electron security is required: context isolation on, Node integration off in the
 - Always require a strong key: a random one by default, or the user's own with at least 16 characters. It is stored encrypted, never logged, and can be replaced. Show the address and the key with Copy buttons.
 - Show clearly when sharing is on and which devices are connected. Explain the question of the Windows firewall before it appears. Zorqel does not change the firewall itself.
 - While sharing is on, closing the window keeps Zorqel in the system tray. Zorqel says so before sharing is turned on, and not at each closing. "Quit" there ends everything. "Start with Windows" and "Keep this PC awake while sharing" are off by default.
-- On the other device, the address and the key are enough. A sleeping PC, a loading model, a busy model and a lost connection each have a clear message.
+- On the other device, the address and the key are enough. A loading model and a busy model each have a clear message. A PC that is off or asleep and a lost connection share one, because the other device cannot tell them apart.
 
 ## 5. Zorqel Chat
 
