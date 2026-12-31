@@ -3,6 +3,11 @@
   !define ZORQEL_DATA "$APPDATA\Zorqel"
 !endif
 
+; The model that runs on this PC and its engine. They are large, so they are not in the folder that Windows may copy to other PCs.
+!ifndef ZORQEL_LARGE
+  !define ZORQEL_LARGE "$LOCALAPPDATA\Zorqel"
+!endif
+
 !ifndef ZORQEL_DISM
   !define ZORQEL_DISM "$WINDIR\Sysnative\dism.exe"
   !define ZORQEL_RIGHTS "runas"
@@ -34,6 +39,15 @@
     MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete the tools that Zorqel got for your projects (Python, Node.js or Git)?$\r$\n$\r$\nPrograms that were made with them stop working, for example a project with a .venv folder. Choose No to keep them." /SD IDNO IDNO keepTools
       RMDir /r "${ZORQEL_DATA}\data\tools"
     keepTools:
+  ${endIf}
+  ; Only the two folders that Zorqel makes there. A model on another drive, and files that the user already had, stay.
+  ${if} ${FileExists} "${ZORQEL_LARGE}\s\*.*"
+  ${orIf} ${FileExists} "${ZORQEL_LARGE}\models\*.*"
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete the model on this PC and its engine? They can take more than 30 GB.$\r$\n$\r$\nA model that Zorqel put on another drive stays there, in the folder $\"Zorqel models$\". Model files that you already had stay too." /SD IDNO IDNO keepLarge
+      RMDir /r "${ZORQEL_LARGE}\s"
+      RMDir /r "${ZORQEL_LARGE}\models"
+      RMDir "${ZORQEL_LARGE}"
+    keepLarge:
   ${endIf}
   MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete your Zorqel chats, settings and saved keys?$\r$\n$\r$\nChoose No to keep them for a later installation." /SD IDNO IDNO keepData
     ; The answer about the tools counts here too.
