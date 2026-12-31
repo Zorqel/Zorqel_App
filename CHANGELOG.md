@@ -1,5 +1,15 @@
 # Changes
 
+## 0.2.0-beta
+
+- **A model that Zorqel runs itself.** Settings has a new page, **Models**. It checks your PC, then installs Qwen4 35B A3B and the engine Strata with one button. After the download it works without internet. Tested on a Radeon RX 7800 XT with 32 GB of memory. NVIDIA cards are not tested, and Intel cards are not supported yet.
+- **Load settings** for it: context, drafting, pictures, expert settings, and a speed test on your own PC.
+- **Share it with your devices.** Another Zorqel, or any program for OpenAI-compatible servers, can use it with a key. Off until you turn it on. While it is on, Zorqel stays next to the clock when you close the window.
+- **Monitor:** speed, context, graphics memory and temperature, also from the other device.
+- The uninstaller asks whether to delete the model and its engine.
+- **Repaired:** when Zorqel tried out a program, a click sometimes landed where your own mouse was.
+- All connections you already have work as before.
+
 ## 0.1.1-beta
 
 - **Update from the app.** A button in the sidebar shows a new version. Zorqel downloads and checks it, and installs it after your click. If you have 0.1.0-beta, get this version from the release page one last time.
