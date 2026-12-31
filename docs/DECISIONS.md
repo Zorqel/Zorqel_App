@@ -711,3 +711,21 @@ Compared after step 6: sections 4.1, 4.2 and 8 of the specification with the cod
 **Not done yet, and part of the final tests:** README, guide, security policy and notices do not mention the built-in model. The privacy page mentions sharing, but not the downloads of the model and the engine, or the folder they are in.
 
 **A mistake that is known and not repaired.** After "Save and reload" the page still says "Ready" for a moment, while the old engine ends. A click on Delete in that moment is refused with "The built-in model is busy", and works a little later. Nothing is lost. The reason was read in the code and not proven with a test: `configure` in `strata.ts` saves the new settings before it sets the state to "starting". The window test "deletes the engine and the files it downloaded" can fail because of it, when many tests run at once. It failed once like this, and passed when its file ran alone.
+
+## D48. Processor and AMD driver are checked, and the owner's answers to D47 (2026-12-31)
+
+Back on the laptop. The owner approved the changes of `SPEC.md` in the first table of D47, and answered the second one:
+
+- **Driver and processor:** add the check. Done, see below.
+- **Settings the user just saved are not lowered:** stays. `SPEC.md` 4.1 now says so.
+- **One message for a sleeping PC and a lost connection, and Strata's set-up programs:** the app stays as it is. New words for `SPEC.md` are proposed and wait for a yes.
+
+**Processor.** Strata's finished engine needs AVX2, FMA and F16C, and ends at once without them (its INSTALL page). Windows is asked for AVX2 (`IsProcessorFeaturePresent`), through PowerShell and once per start of Zorqel. Without AVX2 there is no installation. Windows cannot be asked for the other two this way, but Intel and AMD brought them no later than AVX2. When Windows gives no usable answer, the page says so and does not refuse.
+
+**AMD driver.** Strata's signed list names an oldest driver for NVIDIA and none for AMD, and no official number was found from AMD. So Zorqel does not refuse an AMD driver. An older one than 32.0.32031.5009, the one of step 1, gets a warning. A card that runs with Windows' basic driver is told to install a real one.
+
+**What this cannot do:** say for sure that an AMD driver works. Strata has a small program that asks the card (`strata-device.exe --list-devices`), but it comes with the engine, and Zorqel downloads the model first. Its set-up runs it, so a bad driver is found, but only after the 32 GB.
+
+Tested with invented PCs, and the question to Windows on two real parts: the laptop's processor, which has AVX2, and its list of graphics cards. An old driver and an old processor were not tried for real.
+
+**The known mistake of D47 is repaired.** After "Save and reload" the page said "Ready" until the old engine had ended, and Delete was refused. A new test proved the cause before the repair. The window test that failed because of it was not changed.
