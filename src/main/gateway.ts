@@ -1,6 +1,6 @@
 import { RED_SQUARE } from './red-square'
 import { fieldsFor, reasoningLevels } from '../shared/setup'
-import type { Model, ProviderType } from '../shared/types'
+import { BUILT_IN, type Model, type ProviderType } from '../shared/types'
 import { adapterFor, type Connections } from './connections'
 import { estimateCost } from './prices'
 import { ModelError, type FetchLike, type StreamEvent, type StreamRequest, type Timeouts, type Turn } from './providers/common'
@@ -59,6 +59,16 @@ export class Gateway {
         yield { ...event, usage: { ...usage, cost: cost ?? estimateCost(usage, model.priceIn, model.priceOut) } }
       }
     } finally { done() }
+  }
+
+  /** A chat of another device that shares the built-in model, already reduced to what is allowed. The answer goes back as it is. Call `done` at its end. */
+  async pass(modelRef: string, body: Record<string, unknown>, signal: AbortSignal): Promise<{ response: Response; done: () => void }> {
+    if (this.connections.model(modelRef).connectionId !== BUILT_IN) throw new ModelError('unsupported', 'Only the built-in model can be shared.')
+    const done = this.connections.use(modelRef)
+    try {
+      const route = await this.connections.route(modelRef, signal)
+      return { done, response: await this.fetch(`${route.baseUrl}/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${route.apiKey}` }, body: JSON.stringify({ ...body, model: route.modelId }), signal, redirect: 'error' }) }
+    } catch (e) { done(); throw e }
   }
 
   /** Sends two or three very small requests to find out what a model supports. Only runs when the user asks. */

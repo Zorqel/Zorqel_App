@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, safeStorage, session, shell, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, powerSaveBlocker, safeStorage, session, shell, Tray, type IpcMainInvokeEvent } from 'electron'
 import { schemas, type Channel, type Payload, type Reply, type Results } from '../shared/ipc'
 import { BRAIN_DEFAULTS, sandboxLimits } from '../shared/brain'
 import type { AppEvent, Settings } from '../shared/types'
@@ -14,6 +14,7 @@ import { McpManager } from './mcp'
 import { listPresets } from './presets'
 import { answerProxyLogins, electronHelper, hiddenPage } from './preview'
 import type { FetchLike } from './providers/common'
+import { Share } from './share'
 import { createPreview, isAppUrl, lockNavigation, registerSchemes, secureSession, APP_ORIGIN } from './security'
 import { Sandbox } from './sandbox/sandbox'
 import { Setup } from './setup/setup'
@@ -32,9 +33,12 @@ registerSchemes()
 lockNavigation(devUrl)
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
-  app.on('second-instance', () => { if (window) { if (window.isMinimized()) window.restore(); window.focus() } })
+  app.on('second-instance', showWindow)
   app.whenReady().then(start).catch((error: Error) => { dialog.showErrorBox('Zorqel could not start', error.message); app.exit(1) })
 }
+
+/** It may be minimized, or hidden while the model is shared. */
+function showWindow(): void { if (window) { if (window.isMinimized()) window.restore(); window.show(); window.focus() } }
 
 async function start(): Promise<void> {
   Menu.setApplicationMenu(null)
@@ -64,9 +68,20 @@ async function start(): Promise<void> {
   // The engine's folder has a short name, because Windows limits how long a path is.
   // Only a build for development may use a stand-in for the engine, for its tests.
   const standIn = app.isPackaged || !process.env.ZORQEL_TEST_STRATA ? null : JSON.parse(readFileSync(process.env.ZORQEL_TEST_STRATA, 'utf8'))
-  const strata = new Strata(path.join(large, 's'), fetch, { models: path.join(large, 'models'), busy: () => brain.isRunning(), ...(standIn && { ...standIn, hardware: async () => standIn.hardware, python: () => standIn.python }) })
+  const strata = new Strata(path.join(large, 's'), fetch, { models: path.join(large, 'models'), busy: () => brain.isRunning(), ...(standIn && { ...standIn, ...(standIn.hardware && { hardware: async () => standIn.hardware }), ...(standIn.python && { python: () => standIn.python }) }) })
   connectStrata(strata, connections, gateway)
   strata.onChange = (state) => emit({ type: 'strata', state })
+  const login = { path: process.execPath, args: ['--hidden'] }
+  let blocker: number | null = null
+  const share = new Share(db, vault, connections, gateway, {
+    ...(standIn?.networks && { networks: () => standIn.networks }),
+    awake: (on) => {
+      if (on && blocker === null) blocker = powerSaveBlocker.start('prevent-app-suspension')
+      else if (!on && blocker !== null) { powerSaveBlocker.stop(blocker); blocker = null }
+    },
+    // Windows would start a build for development wrongly, and a copy with a data folder of its own with the normal one.
+    ...(app.isPackaged && !app.commandLine.hasSwitch('user-data-dir') && { autostart: { get: () => app.getLoginItemSettings(login).launchItems.some((i) => i.name === 'Zorqel' && i.enabled), set: (on: boolean) => app.setLoginItemSettings({ ...login, name: 'Zorqel', openAtLogin: on, enabled: on }) } })
+  })
   const free = () => { if (brain.isRunning()) throw new Error('A task is running in Brain. Let it finish or stop it first.') }
   const chats = new Chats(db, connections, gateway, mcp, emit)
   const engine = path.join(app.isPackaged ? path.join(process.resourcesPath, 'engine') : path.join(app.getAppPath(), 'vendor', 'opencode'), 'opencode.exe')
@@ -241,7 +256,14 @@ async function start(): Promise<void> {
     'strata.restart': () => { free(); return strata.restart() },
     'strata.back': () => { free(); return strata.back() },
     'strata.idle': (p) => strata.setIdle(p),
-    'strata.remove': (p) => { free(); return strata.remove(p) },
+    'strata.remove': async (p) => { free(); if (share.isOn()) await share.turnOff(); await strata.remove(p) },
+    'share.get': () => share.state(),
+    'share.on': (p) => share.turnOn(p.network),
+    'share.off': () => share.turnOff(),
+    'share.key': () => share.key(),
+    'share.newKey': () => share.newKey(),
+    'share.otherPort': () => share.otherPort(),
+    'share.choose': (p) => share.choose(p),
     'preview.create': (p) => createPreview(p.kind, p.source),
     'app.info': () => ({ version: app.getVersion(), dataFolder: data, encryption }),
     'app.openLink': async (p) => {
@@ -265,6 +287,7 @@ async function start(): Promise<void> {
   const rendererDir = path.join(import.meta.dirname, '../renderer')
   const ui = session.fromPartition('zorqel-ui')
   secureSession(ui, rendererDir, devUrl)
+  const icon = await app.getFileIcon(process.execPath, { size: 'small' })
   window = new BrowserWindow({
     width: 1280, height: 840, minWidth: 720, minHeight: 520, show: false, title: 'Zorqel',
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#12171b' : '#f3f5f7',
@@ -273,24 +296,51 @@ async function start(): Promise<void> {
       contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: false, sandbox: true, webSecurity: true, webviewTag: false, spellcheck: false, devTools: !app.isPackaged
     }
   })
-  window.once('ready-to-show', () => window?.show())
-  window.on('close', (event) => {
-    if (!brain.isRunning()) return
+  // Started with Windows, it goes to the tray, but only while there is a reason to run without a window.
+  const quietly = process.argv.includes('--hidden') && share.isOn()
+  window.once('ready-to-show', () => { if (!quietly) window?.show() })
+
+  let closing = false, tray: Tray | null = null
+  const mayStop = (): boolean => {
+    if (!brain.isRunning()) return true
     const choice = dialog.showMessageBoxSync(window!, { type: 'question', message: 'A task is still running. Stop it and close Zorqel?', detail: 'Changes made so far stay in the folder, and you can still undo them later.', buttons: ['Stop and close', 'Keep working'], defaultId: 1, cancelId: 1, noLink: true })
-    if (choice === 1) event.preventDefault()
+    return choice === 0
+  }
+  const drawTray = () => {
+    if (!share.isOn()) { tray?.destroy(); tray = null; return }
+    if (!tray) {
+      tray = new Tray(icon)
+      tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Open Zorqel', click: showWindow }, { type: 'separator' }, { label: 'Quit', click: () => { if (mayStop()) app.quit() } }]))
+      tray.on('click', showWindow)
+    }
+    const { status } = share.state()
+    tray.setToolTip(status === 'on' ? 'Zorqel: your model is shared' : 'Zorqel: sharing is on, but does not work now')
+  }
+  share.onChange = (state) => { emit({ type: 'share', state }); drawTray() }
+  drawTray()
+  window.on('close', (event) => {
+    if (closing) return
+    if (tray) {
+      event.preventDefault()
+      window?.hide()
+      tray.displayBalloon({ title: 'Zorqel keeps running', content: 'Your model is still shared. To end Zorqel, right-click its icon here and choose Quit.', iconType: 'info' })
+      return
+    }
+    if (!mayStop()) event.preventDefault()
   })
   window.on('closed', () => { window = null })
-  let closing = false
   app.on('window-all-closed', () => app.quit())
   app.on('before-quit', (event) => {
     if (closing) return
     closing = true
     event.preventDefault()
     chats.stopAll()
-    void Promise.race([Promise.all([mcp.stopAll(), brain.dispose(), strata.dispose()]), new Promise((r) => setTimeout(r, 7000))]).then(() => { updater.dispose(); db.close(); updater.finish(); app.quit() })
+    tray?.destroy()
+    void Promise.race([Promise.all([mcp.stopAll(), brain.dispose(), share.dispose(), strata.dispose()]), new Promise((r) => setTimeout(r, 7000))]).then(() => { updater.dispose(); db.close(); updater.finish(); app.quit() })
   })
   await window.loadURL(devUrl ?? `${APP_ORIGIN}/index.html`)
   mcp.startEnabled()
+  void share.begin()
   sandbox.tidy()
   void setup.begin()
   // Tests switch this off, so they never ask GitHub.

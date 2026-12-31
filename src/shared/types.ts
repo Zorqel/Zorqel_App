@@ -195,7 +195,25 @@ export interface StrataOffer {
   home: string; needs: number
 }
 
+/** encrypted: Tailscale protects what is sent. The home network does not. */
+export interface ShareNetwork { id: string; address: string; encrypted: boolean }
+/** Other devices of the user can use the built-in model. The key is never part of this. */
+export interface ShareState {
+  on: boolean
+  /** waiting: the chosen network is not there now. */
+  status: 'off' | 'on' | 'waiting' | 'failed'
+  text: string
+  networks: ShareNetwork[]; network: string | null; port: number
+  /** For the other devices, while it can be reached. */
+  address: string | null
+  devices: { address: string; /** Requests now. */ active: number; last: number }[]
+  keepAwake: boolean
+  /** null: only the installed app can do this. */
+  startWithWindows: boolean | null
+}
+
 export type AppEvent =
+  | { type: 'share'; state: ShareState }
   | { type: 'strata'; state: StrataState }
   | { type: 'message'; message: Message }
   /** at is where this piece starts, so a piece that arrives twice or late cannot damage the text. */

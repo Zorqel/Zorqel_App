@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Level, StrataOffer, StrataPart, StrataState } from '../../shared/types'
 import { call, formatSize, formatTime } from './api'
+import { SharePart } from './Share'
 import { Dialog, ErrorText, useAction } from './ui'
 
 export function useStrata(): StrataState | null {
@@ -19,7 +20,7 @@ export function LocalModels() {
     <div className="form local">
       <h3>A model on this PC</h3>
       <p className="hint">Zorqel can run a model itself, for Chat and for Brain. It costs nothing, and after the download it works without internet. You do not need this when your models run somewhere else.</p>
-      {state.version ? <Installed state={state} /> : state.phase === 'none' ? <Offer /> : <Installing state={state} />}
+      {state.version ? <><Installed state={state} /><SharePart model={state.name} /></> : state.phase === 'none' ? <Offer /> : <Installing state={state} />}
     </div>
   )
 }

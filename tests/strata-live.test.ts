@@ -3,9 +3,11 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { BUILT_IN } from '../src/shared/types'
+import { Share } from '../src/main/share'
 import { connectStrata } from '../src/main/strata/connect'
 import { Strata } from '../src/main/strata/strata'
 import { brainKit } from './brain-kit'
+import { makeApp } from './setup'
 
 // The real engine on a real graphics card. Runs only when asked, because it takes minutes and most of the memory:
 // ZORQEL_LIVE_MODEL  folder with the model's files (only read)
@@ -39,7 +41,8 @@ describe.skipIf(!model || !home)('Strata on this PC', () => {
   it('says what this PC can do, installs and answers', async () => {
     note({ verdict: await s.check() })
     if (!s.state().version) await timed('install and first start', () => s.install({ folder: model!, reuse: true })).catch((e) => { note({ failed: (e as Error).message, log: s.lines().slice(-30) }); throw e })
-    else await timed('start', () => s.start())
+    // The database of this test is new, so an engine from an earlier run is not in its list of models yet.
+    else await timed('start', async () => { await s.start(); await s.prove() })
     const m = k.app.connections.model(ref())
     note({ state: s.state(), tools: m.tools, images: m.images, reasoning: m.reasoning, contextSize: m.contextSize, contextLive: m.contextLive })
     expect(s.state().phase).toBe('ready')
@@ -69,6 +72,34 @@ describe.skipIf(!model || !home)('Strata on this PC', () => {
     note({ brain: k.task(id).state, decision: k.task(id).decision, seconds: Math.round((Date.now() - at) / 1000), tools: k.tools(id).map((t) => `${t.tool} ${String(t.target).slice(0, 80)} ${t.status}`), notes: k.notes(id) })
     expect([k.task(id).state, p.has('wordcount.py'), p.has('test_wordcount.py')]).toEqual(['done', true, true])
   }, 300_000)
+
+  it('answers another Zorqel through the shared address', async () => {
+    const share = new Share(k.app.db, k.app.vault, k.app.connections, k.app.gateway, { networks: () => [{ id: 'Test', address: '127.0.0.1', encrypted: false }] }), other = makeApp()
+    try {
+      await share.turnOn('Test')
+      const from = await other.connect(share.state().address!, k.app.connections.model(ref()).modelId, 'custom', await share.key())
+      await other.connections.readContext(from)
+      const ask = async (app: typeof other, modelRef: string, text: string, tools: any[] = [], signal = AbortSignal.timeout(60_000)) => {
+        const seen = { text: '', calls: [] as any[], first: 0 }, at = Date.now()
+        for await (const e of app.gateway.stream({ modelRef, system: '', tools, thinkTokens: 300, turns: [{ role: 'user', images: [], text }] }, signal)) { seen.first ||= Date.now() - at; if (e.type === 'text') seen.text += e.text; else if (e.type === 'done') seen.calls = e.calls }
+        return { ...seen, ms: Date.now() - at }
+      }
+      const plain = 'Reply with one short sentence: what is the capital of Norway?'
+      const shared = await ask(other, from, plain), direct = await ask(k.app, ref(), plain)
+      note({ what: 'shared', context: other.connections.model(from).contextSize, shared, direct })
+      expect(shared.text).toContain('Oslo')
+      const tool = await ask(other, from, 'What is the weather in Oslo? Use the tool.', [{ name: 'get_weather', description: 'Get the current weather for a city.', schema: { type: 'object', properties: { city: { type: 'string' } }, required: ['city'] } }])
+      note({ what: 'shared tool call', calls: tool.calls })
+      expect(tool.calls[0]?.name).toBe('get_weather')
+      // Three at once wait for each other, and one that goes away does not hold up the rest.
+      const leave = new AbortController(), at = Date.now(), long = ask(other, from, 'Write a very long story about the sea.', [], leave.signal).then(() => leave.signal.aborted ? 'left' : 'whole')
+      setTimeout(() => leave.abort(), 3000)
+      const [first, ...rest] = await Promise.all([long, ask(other, from, plain), ask(other, from, plain)])
+      note({ what: 'three at once, one left after 3 s', first, seconds: (Date.now() - at) / 1000, answers: rest.map((a) => a.text) })
+      expect(first).toBe('left')
+      expect(rest.every((a) => a.text.includes('Oslo'))).toBe(true)
+    } finally { await share.dispose(); await other.close() }
+  }, 200_000)
 
   it('stops, starts again, and leaves no key on the disk', async () => {
     const { apiKey } = s.address()!

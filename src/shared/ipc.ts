@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { ServerInfo } from './setup'
 import { PROVIDER_TYPES } from './types'
-import type { AttachmentInfo, BrainProject, Chat, Connection, FileDiff, McpPreset, McpServer, Message, Model, Panel, Progress, Project, ProjectNote, ResetPreview, SandboxStatus, SearchHit, Settings, SetupState, StartCheck, Step, StrataOffer, StrataState, Task, TestResult, UndoResult, UpdateState } from './types'
+import type { AttachmentInfo, BrainProject, Chat, Connection, FileDiff, McpPreset, McpServer, Message, Model, Panel, Progress, Project, ProjectNote, ResetPreview, SandboxStatus, SearchHit, Settings, SetupState, ShareState, StartCheck, Step, StrataOffer, StrataState, Task, TestResult, UndoResult, UpdateState } from './types'
 
 const id = z.string().min(1).max(100)
 const text = z.string().max(4_000_000)
@@ -159,6 +159,13 @@ export const schemas = {
   'strata.idle': z.number().int().min(0).max(1440),
   /** files: also the model, when Zorqel downloaded it. */
   'strata.remove': z.object({ files: z.boolean() }),
+  'share.get': z.void(),
+  'share.on': z.object({ network: z.string().min(1).max(200) }),
+  'share.off': z.void(),
+  'share.key': z.void(),
+  'share.newKey': z.void(),
+  'share.otherPort': z.void(),
+  'share.choose': z.object({ keepAwake: z.boolean().optional(), startWithWindows: z.boolean().optional() }),
   'preview.create': z.object({ kind: z.enum(['html', 'svg']), source: text }),
   'app.info': z.void(),
   'app.openLink': url
@@ -275,6 +282,13 @@ export interface Results {
   'strata.back': void
   'strata.idle': void
   'strata.remove': void
+  'share.get': ShareState
+  'share.on': void
+  'share.off': void
+  'share.key': string
+  'share.newKey': void
+  'share.otherPort': void
+  'share.choose': void
   'preview.create': string
   'app.info': { version: string; dataFolder: string; encryption: boolean }
   'app.openLink': void

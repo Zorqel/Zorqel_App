@@ -11,7 +11,8 @@ test.describe.configure({ mode: 'serial' })
 const dir = mkdtempSync(path.join(tmpdir(), 'zl-')), file = path.join(dir, 'model.gguf')
 let kit: Awaited<ReturnType<typeof strataKit>>, app: Running
 const { say, shot, finished, replies } = actions(() => app, () => '')
-const card = () => app.page.getByRole('tabpanel').getByRole('region')
+/** The card of the model. The one for sharing comes after it. */
+const card = () => app.page.getByRole('tabpanel').getByRole('region').first()
 const button = (name: string) => card().getByRole('button', { name, exact: true })
 const state = () => app.page.evaluate(async () => (await (window as any).zorqel.invoke('strata.get')).value)
 const openPage = async () => { await app.page.getByRole('button', { name: 'Settings', exact: true }).click(); await app.page.getByRole('tab', { name: 'Local models' }).click() }

@@ -7,6 +7,7 @@ import { ProgressView } from './Learning'
 import { ChatView } from './Chat'
 import { LocalNotice } from './LocalModels'
 import { Markdown } from './markdown'
+import { ShareNotice } from './Share'
 import { ProjectDialog } from './Project'
 import { Settings } from './Settings'
 import { Confirm, Dialog, Icon, Mark } from './ui'
@@ -184,6 +185,7 @@ export function App() {
           </>}
         </div></>}
         {view !== 'settings' && <LocalNotice onOpen={() => openSettings('Local models')} />}
+        {view !== 'settings' && <ShareNotice onOpen={() => openSettings('Local models')} />}
         <UpdateNotice />
         <button type="button" className="ghost settings-link" aria-current={view === 'settings' ? 'page' : undefined} onClick={() => openSettings()}><Icon name="gear" /> Settings</button>
       </nav>
