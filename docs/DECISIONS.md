@@ -634,12 +634,14 @@ Built without a page, so nothing of it is visible yet. The page and the download
 - **The key** has 256 random bits, is stored encrypted, and is only shown when the user asks. It is checked before anything else is read. Each wrong key makes the next answer slower, up to 5 seconds. A new key ends running answers too.
 - **Limits:** four requests at a time, because the engine answers one after the other. The others are told to try again. 32 MB for each request.
 - **The user's own Stop counts.** A request from another device loads a model that unloaded itself, but not one that the user stopped.
-- **The port** is 8484. If another program uses it, the page says so and offers another one. It does not change by itself, because the other devices have it saved.
-- **The tray** only has an icon while sharing is on. Then closing the window hides it, and Windows shows a message. "Quit" ends everything, after the usual question when a Brain task runs.
+- **The port** is 8484, or the one that the user enters. If another program uses it, the page says so and offers another one. It does not change by itself, because the other devices have it saved.
+- **The tray** only has an icon while sharing is on. Then closing the window hides it. "Quit" ends everything, after the usual question when a Brain task runs.
 - **Start with Windows** is only in the installed app. A copy with a data folder of its own does not offer it, because Windows would start it with the normal folder. It starts without a window only while sharing is on. The uninstaller removes it.
 - **Not encrypted at home.** The page says so before sharing is turned on. A certificate of our own would only add warnings that people learn to click away, so Tailscale is the recommended way, as the specification says.
 - **Tailscale was not tried.** Its network is found by its name. The owner decided not to install it for this step.
 - **The read-only monitor** for other devices comes with step 5.
+- **An own port and an own key,** as the owner wanted. A random key stays the normal choice. An own one needs 16 characters, 8 of them different, because everyone in the network can try keys.
+- **The tray** shows Zorqel's logo from its own file. Asking Windows for the picture of the program gave a general one. There is no message any more when the window closes. The question before sharing is turned on still says that Zorqel stays.
 - **Found by the owner: files that were already there were not used.** "Download them" is selected first, and a folder chosen there was only the place for a new download. Now Zorqel looks for the model in each chosen folder and a little below it, also in the folders of Hugging Face, and uses it. If it is not there, the page says so at once.
 
 **On the real card,** without administrator rights, on one PC: a second Zorqel read the context of 131,072 tokens, got its answer and made a tool call. The first sign of an answer came after 0.17 s through sharing and 0.04 s directly. With three requests at once, one of which was cancelled after 3 s, the other two were done 0.6 to 0.7 s later. Two runs each, so these are hints.

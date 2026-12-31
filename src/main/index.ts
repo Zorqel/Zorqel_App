@@ -260,7 +260,8 @@ async function start(): Promise<void> {
     'share.on': (p) => share.turnOn(p.network),
     'share.off': () => share.turnOff(),
     'share.key': () => share.key(),
-    'share.newKey': () => share.newKey(),
+    'share.newKey': (p) => share.newKey(p.own),
+    'share.port': (p) => share.setPort(p),
     'share.otherPort': () => share.otherPort(),
     'share.choose': (p) => share.choose(p),
     'preview.create': (p) => createPreview(p.kind, p.source),
@@ -286,7 +287,8 @@ async function start(): Promise<void> {
   const rendererDir = path.join(import.meta.dirname, '../renderer')
   const ui = session.fromPartition('zorqel-ui')
   secureSession(ui, rendererDir, devUrl)
-  const icon = await app.getFileIcon(process.execPath, { size: 'small' })
+  // Windows takes the size that fits its screen from this file.
+  const icon = app.isPackaged ? path.join(process.resourcesPath, 'icon.ico') : path.join(app.getAppPath(), 'build', 'icon.ico')
   window = new BrowserWindow({
     width: 1280, height: 840, minWidth: 720, minHeight: 520, show: false, title: 'Zorqel',
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#12171b' : '#f3f5f7',
@@ -322,7 +324,6 @@ async function start(): Promise<void> {
     if (tray) {
       event.preventDefault()
       window?.hide()
-      tray.displayBalloon({ title: 'Zorqel keeps running', content: 'Your model is still shared. To end Zorqel, right-click its icon here and choose Quit.', iconType: 'info' })
       return
     }
     if (!mayStop()) event.preventDefault()

@@ -163,7 +163,9 @@ export const schemas = {
   'share.on': z.object({ network: z.string().min(1).max(200) }),
   'share.off': z.void(),
   'share.key': z.void(),
-  'share.newKey': z.void(),
+  /** own: the user's own key. Without it, a random one. */
+  'share.newKey': z.object({ own: z.string().max(1000).optional() }),
+  'share.port': z.number().int().min(1024).max(65_535),
   'share.otherPort': z.void(),
   'share.choose': z.object({ keepAwake: z.boolean().optional(), startWithWindows: z.boolean().optional() }),
   'preview.create': z.object({ kind: z.enum(['html', 'svg']), source: text }),
@@ -288,6 +290,7 @@ export interface Results {
   'share.off': void
   'share.key': string
   'share.newKey': void
+  'share.port': void
   'share.otherPort': void
   'share.choose': void
   'preview.create': string

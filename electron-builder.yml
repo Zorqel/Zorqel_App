@@ -5,6 +5,8 @@ directories: { output: release, buildResources: build }
 files: ['out/**', 'package.json']
 extraResources:
   - { from: LICENSE, to: LICENSE.txt }
+  # For the tray.
+  - { from: build/icon.ico, to: icon.ico }
   - { from: tools, to: tools }
   - { from: vendor/opencode/opencode.exe, to: engine/opencode.exe }
   - { from: vendor/sandbox, to: sandbox }

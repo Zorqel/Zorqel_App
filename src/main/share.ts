@@ -105,13 +105,24 @@ export class Share {
   turnOff(): Promise<void> { return this.then(async () => { this.write({ on: false }); await this.shut(); this.devices.clear(); this.set('off') }) }
   /** Only for the user's own window. */
   async key(): Promise<string> { const key = await this.vault.get(KEY); if (!key) throw new Error('There is no key yet. Turn on sharing first.'); return key }
-  /** Devices with the old key are cut off at once. */
-  newKey(): Promise<void> {
+  /** A random one, or the user's own. Devices with the old key are cut off at once. */
+  newKey(own?: string): Promise<void> {
     return this.then(async () => {
-      await this.vault.set(KEY, makeKey())
+      if (own !== undefined) checkKey(own)
+      await this.vault.set(KEY, own ?? makeKey())
       await this.shut()
       this.devices.clear()
       if (this.saved.on) await this.open()
+    })
+  }
+  /** The port that the user wants. When it is not free, the page says so. */
+  setPort(port: number): Promise<void> {
+    return this.then(async () => {
+      if (port === this.saved.port && this.status !== 'failed') return
+      await this.shut()
+      this.write({ port })
+      if (this.saved.on) await this.open()
+      else this.changed()
     })
   }
   /** Looks for a port that no other program uses. */
@@ -119,7 +130,7 @@ export class Share {
     return this.then(async () => {
       await this.shut()
       for (let i = 0; i < 20; i++) {
-        this.write({ port: this.saved.port >= FIRST_PORT + 100 ? FIRST_PORT : this.saved.port + 1 })
+        this.write({ port: this.saved.port >= 65_535 ? FIRST_PORT : this.saved.port + 1 })
         await this.open()
         if (this.status !== 'failed') return
       }
@@ -246,6 +257,13 @@ export class Share {
 }
 
 const makeKey = (): string => `zorqel-${randomBytes(32).toString('base64url')}`
+/** Everyone in the network can try keys, so an own one must not be easy to guess. */
+function checkKey(key: string): void {
+  if (key.length < 16) throw new Error('Your key is too short. Use at least 16 characters.')
+  if (key.length > 200) throw new Error('Your key is too long. Use at most 200 characters.')
+  if (!/^[\x21-\x7e]+$/.test(key)) throw new Error('Your key can have letters without accents, digits and signs such as - or _, but no spaces.')
+  if (new Set(key).size < 8) throw new Error('Your key is too easy to guess. Use at least 8 different characters.')
+}
 const digest = (text: string): Buffer => createHash('sha256').update(text).digest()
 const reason = (text: string): string => { try { const m = JSON.parse(text).error?.message; return typeof m === 'string' && !/[a-z]:\\/i.test(m) ? m.slice(0, 500) : 'The model did not accept this request.' } catch { return 'The model did not accept this request.' } }
 

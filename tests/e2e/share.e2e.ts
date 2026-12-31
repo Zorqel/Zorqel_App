@@ -80,13 +80,36 @@ test('goes on without a window, and comes back when Zorqel is opened again', asy
 test('a new key locks out the old one', async () => {
   await openPage()
   await button('New key').click()
-  await app.page.getByRole('dialog').getByRole('button', { name: 'New key' }).click()
+  await app.page.getByRole('dialog').getByRole('button', { name: 'Use this key' }).click()
   await expect.poll(() => status('/models')).toBe(401)
   await button('Show').click()
   await expect(button('Hide')).toBeVisible()
   const next = (await card().locator('.mono').nth(1).innerText()).trim()
   expect(await status('/models', next)).toBe(200)
   key = next
+})
+
+test('takes the port and the key of the user', async () => {
+  await button('New key').click()
+  const d = app.page.getByRole('dialog')
+  await d.getByLabel('My own key').click()
+  await d.getByLabel('Your key').fill('too-short')
+  await d.getByRole('button', { name: 'Use this key' }).click()
+  await expect(d.getByRole('alert')).toContainText('at least 16 characters')
+  await d.getByLabel('Your key').fill('My-own_Key.2027!')
+  await shot('share-key')
+  await d.getByRole('button', { name: 'Use this key' }).click()
+  await expect(d).toHaveCount(0)
+  key = 'My-own_Key.2027!'
+  await expect.poll(() => status('/models')).toBe(200)
+  const port = Number(new URL(address).port) + 211
+  await card().getByLabel('Port').fill(String(port))
+  await button('Save the port').click()
+  await expect(card()).toContainText(`http://127.0.0.1:${port}/v1`)
+  expect(await status('/models')).toBe(0)
+  address = `http://127.0.0.1:${port}/v1`
+  expect(await status('/models')).toBe(200)
+  await shot('share-port')
 })
 
 test('after turning it off nothing answers, and closing the window ends Zorqel', async () => {

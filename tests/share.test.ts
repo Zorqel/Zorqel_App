@@ -164,6 +164,23 @@ describe('sharing', () => {
     expect(s.share.state().port).not.toBe(s.port)
   })
 
+  it('uses the port and the key that the user chose, and refuses a key that is easy to guess', async () => {
+    const s = await setUp(), port = await freePort(), own = 'My-own_Key.2027!', at = (k: string) => fetch(`http://127.0.0.1:${port}/v1/models`, { headers: { authorization: `Bearer ${k}` } }).then((r) => r.status, () => 0)
+    await s.share.setPort(port)
+    expect(s.share.state()).toMatchObject({ status: 'on', port, address: `http://127.0.0.1:${port}/v1` })
+    expect([await at(s.key), await s.ask('/v1/models').then(() => true, () => false)]).toEqual([200, false])
+    for (const [bad, why] of [['', 'too short'], ['short', 'too short'], ['has a space in it 123', 'no spaces'], ['schlüssel-schlüssel', 'without accents'], ['x'.repeat(30), 'easy to guess'], ['ab1'.repeat(80), 'too long']] as const) await expect(s.share.newKey(bad), bad).rejects.toThrow(why)
+    expect(await at(s.key), 'a refused key changes nothing').toBe(200)
+    await s.share.newKey(own)
+    expect([await s.share.key(), await at(s.key), await at(own)]).toEqual([own, 401, 200])
+    // Both can be chosen before sharing is turned on, and stay.
+    await s.share.turnOff()
+    await s.share.setPort(s.port)
+    await s.share.turnOn('Home')
+    expect([s.share.state().port, (await s.ask('/v1/models', {}, own)).status]).toEqual([s.port, 200])
+    expect(readFileSync(path.join(s.app.dir, 'keys.json'), 'utf8')).not.toContain(own)
+  })
+
   it('keeps the PC awake only while it shares and the user wants that', async () => {
     const s = await setUp()
     s.share.choose({ keepAwake: true })
