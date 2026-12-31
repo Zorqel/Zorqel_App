@@ -540,3 +540,53 @@ From reading the documents and code of Strata 0.2.47 (engine 0.1.99). Nothing wa
 - **The server may repair tool calls or ask the model again without telling** (`tool_call_recovery`, `tool_markup_retry`). Compare with and without.
 - **Graphics memory** can only be given back in part on NVIDIA cards. Unloading does not help while Brain tests a program, because the model is needed for the test. So memory is kept free from the start.
 - **Risk:** the project is three months old, had 15 releases in two weeks and no outside security audit. Only its newest version gets fixes.
+
+## D41. Strata, step 1: proof (2026-12-31)
+
+Strata 0.2.47 (engine 0.1.99) as a separate copy, on Windows 11 Home with a Radeon RX 7800 XT and 32 GB RAM. Model: Qwen4 35B A3B UD-IQ4_XS, context 131,072. One PC and few runs, so the speeds are only hints. No code of Zorqel was changed.
+
+**It works.** Chat, thinking, tool calls, cancelling, long prompts and whole Brain tasks run through Zorqel's gateway. The signature of the feed and the checksums of both packages were checked, and a changed feed was refused.
+
+| | Strata, without draft layer | llama.cpp b13710 (Vulkan), with draft layer |
+|---|---|---|
+| Graphics memory in use | 14.3 GB | 13.7 GB |
+| Reading 13,794 / 48,166 tokens | 5.5 s / 19.0 s | 12.1 s / 43.4 s |
+| The same text again | 0.07 to 0.09 s | 0.14 to 0.15 s |
+| Same text, other question at the end | 5.4 s / 5.7 s | 0.7 s / 0.7 s |
+| Writing, 700 tokens | about 98 tokens/s | about 62 tokens/s |
+| Tool calls, repairs off | 48 of 48 | 14 of 16 |
+| Tool calls, repairs on | 15 of 16 | not available |
+| Brain task, result 7 of 7 each time | 86 s and 47 s | 229 s |
+
+- **The comparison is not even.** llama.cpp had its draft layer, Strata did not (1.7 GB more to download). The context was 128,000 for llama.cpp. Its usual start settings here did not fit into the graphics memory, and with a smaller cache it wrote about 3 tokens/s. The table shows it with `--n-cpu-moe 20` instead. Somebody who tunes it may get more.
+- **The missed tool calls** were valid calls in which the model used `onclick` and not the `<script>` it was asked for. That is the model, in both programs.
+- **Repairs can stay off** (`tool_call_recovery`, `tool_markup_retry`). They were not needed.
+- **Weak spot:** when only the end of a long text changes, Strata read all of 13,794 tokens again, and 13,763 of 48,166. llama.cpp read about 500. Agents mostly add to the end, where it works well.
+- **Thinking** ends with `reasoning_budget_tokens` (limit 150, stopped at 166, then answered). `/v1/chat/completions/control` is 404, as expected.
+
+**How Zorqel must start it**
+
+- `strata serve --profile <own file> --offline`, not `strata launch`. Ready after 35 to 39 s. `launch` removes `STRATA_NO_ACQUIRE` by itself.
+- **Name the exact model.** With only the family, `launch` ignored it and chose another model of 74 GB.
+- **The plan does not show every download.** It said 0 GB and then fetched the draft layer (1.7 GB), also from ModelScope. It was stopped at 32 MB. `--mtp off` prevents it.
+- **`--conversation-spill-mib 0` does not exist in this engine.** Without a setting, a normal stop wrote 3.2 GB of conversations to the disk. `conversation_spill_persist: false` in the profile prevents it: nothing was written after unloading or a hard kill. A normal stop with this setting was not tried.
+- **`STRATA_EXIT_WITH_PARENT=1`.** When the program that started it was killed, all of Strata was gone within 2 s, and the graphics memory was free. The same after killing the server.
+- Folders of its own, through the user folders in its environment. It otherwise writes marks into every Strata it finds. 45,501 files of the user's own Strata, llama.cpp and model were the same before and after.
+- `/unload` frees the graphics memory in 1.6 s, `/load` takes 29 s.
+
+**Safety and privacy**
+
+- It listens on 127.0.0.1 only. Without the key, only `/` (a page) and `/health` answer. With it, also `/config`, `/settings`, `/mcp`, `/slots`, `/metrics`, `/v1/telemetry`, `/status` and `/v1/messages`. So Zorqel's own server for other devices stays necessary.
+- No text of conversations was found in its logs.
+- With `--offline`, no connection to the internet was seen, and none reached a local proxy that wrote down every request. **The test with the internet blocked by the firewall is still open.** It needs administrator rights.
+- `/v1/telemetry` works for AMD on Windows: load, temperature, power, memory.
+
+**Downloads for this:** Strata's control program 64 MB and engine 862 MB (GitHub, 1.6 GB unpacked, with AMD's ROCm parts under MIT and similar licences).
+
+**Rights.** Most of this ran with administrator rights, which was noticed late. Starting, chat, thinking, tool calls, one long prompt and killing the starter were repeated without them, with the same results. The Brain tasks were not.
+
+**Zorqel's own tests on this PC.** All 38 window tests pass. Of the 383 others, three failed, none because of Strata:
+
+- "version data can be read": only with administrator rights, because Git then sees another owner of the folder. It passes without them.
+- "no way into the network": a mistake in the test. Newer Python versions show the program line in their error message, and the test looks for a word in it. With a word that cannot be shown that way, it passes, so the connection was blocked. The test needs a fix.
+- "clicks where the model points": fails every time here. Zorqel reports an empty picture, and the window of this test is empty. Why it passed on the other PC is not known.
