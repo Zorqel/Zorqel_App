@@ -216,10 +216,10 @@ export class Strata {
   }
   /** Everything the user should know before the installation. */
   async offer(folder: string | null, reuse: boolean): Promise<StrataOffer> {
-    const pc = await this.pc(), { level, tested, reason, use } = judge(pc, this.size()), release = this.releases[0]!, { name, by, licence, page } = this.model
+    const pc = await this.pc(), { level, tested, reason, note, use } = judge(pc, this.size()), release = this.releases[0]!, { name, by, licence, page } = this.model
     const at = folder ?? (this.saved.model?.own ? this.saved.model.folder : this.options.models ?? path.join(this.root, 'models'))
     return {
-      level, tested, reason, problem: await this.problem({ folder: at, own: !reuse }, pc.free), folder: at, home: this.root, needs: ENGINE_NEEDS,
+      level, tested, reason, note, problem: await this.problem({ folder: at, own: !reuse }, pc.free), folder: at, home: this.root, needs: ENGINE_NEEDS,
       model: { name, by, licence, page, size: reuse ? 0 : this.missing(at) },
       engine: { name: `Strata ${release.version}`, by: 'the Strata project', licence: use?.backend === 'cuda' ? 'MIT, and its parts by NVIDIA have their own licence' : 'MIT, and its parts by AMD have MIT and similar licences', page: 'https://github.com/Niko1221/Strata', size: (use && release.sizes[use.variant || use.backend]) ?? null }
     }

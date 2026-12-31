@@ -235,3 +235,24 @@ test('uses files that are already there, and never deletes them', async () => {
   await expect(button('Install')).toBeVisible({ timeout: 15_000 })
   expect(existsSync(path.join(kit.files, 'model.gguf'))).toBe(true)
 })
+
+test('warns about an older AMD driver, and does not offer an installation for a processor that is too old', async () => {
+  await app.close()
+  const pcs = [{ ...CARD, cards: [{ ...CARD.cards[0]!, driver: '31.0.21013.1000' }] }, { ...CARD, processor: { name: 'Xeon E5-2670 v2', avx2: false } }]
+  for (const [i, hardware] of pcs.entries()) {
+    const at = path.join(kit.dir, `pc${i}.json`), fresh = mkdtempSync(path.join(tmpdir(), 'zl-'))
+    writeFileSync(at, JSON.stringify({ releases: kit.releases, model: kit.rich, models: kit.get.folder, hardware, python: process.execPath, pause: 10, startMs: 20_000 }))
+    process.env.ZORQEL_TEST_STRATA = at
+    app = await launch(fresh)
+    await openPage()
+    if (i === 0) {
+      await expect(card()).toContainText('The AMD driver 31.0.21013.1000 is older than the one that was tested')
+      await expect(button('Install')).toBeEnabled()
+      await shot('local-old-driver')
+    } else {
+      await expect(card()).toContainText('The processor is too old (Xeon E5-2670 v2)')
+      await expect(button('Install')).toHaveCount(0)
+    }
+    if (i === 0) await app.close()
+  }
+})

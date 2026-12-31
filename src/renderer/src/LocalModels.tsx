@@ -57,6 +57,7 @@ function Offer() {
     <section className="card" aria-label={offer.model.name}>
       <header><div><h2>{offer.model.name}</h2><p className="hint">{offer.reason}</p></div>
         <div className="row"><span className={`tag ${offer.level === 'well' ? 'allowed' : fits ? '' : 'not_allowed'}`}>{LEVEL[offer.level]}</span>{fits && !offer.tested && <span className="tag" title="Nobody has run Zorqel's own model on such a PC yet. The result is an estimate.">Not tested</span>}</div></header>
+      {fits && offer.note && <p role="status">{offer.note}</p>}
       {fits && <>
         <fieldset><legend>Model files</legend>
           <label className="check"><input type="radio" name="files" checked={!reuse} onChange={() => setReuse(false)} /> Download them</label>

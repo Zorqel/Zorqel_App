@@ -72,7 +72,7 @@ const server = http.createServer((q, r) => {
 })
 setTimeout(() => server.listen(Number(arg('--port')), arg('--host'), () => console.log('ready: http://127.0.0.1:' + arg('--port') + '/v1')), mode.loads || 0)`
 
-export const CARD: Hardware = { cards: [{ name: 'AMD Radeon RX 7800 XT', vendor: 'amd', memory: 0x3ff000000, driver: '32.0.32031.5009' }], memory: 32 * 1024 ** 3 - 100_000_000, free: 100 * 1024 ** 3 }
+export const CARD: Hardware = { cards: [{ name: 'AMD Radeon RX 7800 XT', vendor: 'amd', memory: 0x3ff000000, driver: '32.0.32031.5009' }], processor: { name: 'AMD Ryzen 7 5700X', avx2: true }, memory: 32 * 1024 ** 3 - 100_000_000, free: 100 * 1024 ** 3 }
 const GGUF = Buffer.alloc(200_000, 'GGUF'), EYES = Buffer.alloc(50_000, 'EYES')
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex')
 export const FAKE_MODEL = { name: 'Fake', by: 'nobody', licence: 'none', page: 'https://huggingface.co/x/y', from: '', family: 'fake', build: 'F', context: 131_072, files: [{ name: 'model.gguf', size: GGUF.length, sha256: sha(GGUF) }] }

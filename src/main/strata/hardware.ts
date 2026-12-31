@@ -1,13 +1,14 @@
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { statfs } from 'node:fs/promises'
-import { totalmem } from 'node:os'
+import { cpus, totalmem } from 'node:os'
 import path from 'node:path'
 import type { Level } from '../../shared/types'
 
 export interface Card { name: string; vendor: 'amd' | 'nvidia' | 'other'; memory: number; driver: string }
-export interface Hardware { cards: Card[]; memory: number; free: number }
-export interface Verdict { level: Level; /** Somebody ran Zorqel with it on such a card. */ tested: boolean; reason: string; card: Card | null; use: { backend: string; variant: string } | null }
+export interface Processor { name: string; /** Null when Windows did not say. */ avx2: boolean | null }
+export interface Hardware { cards: Card[]; processor: Processor; memory: number; free: number }
+export interface Verdict { level: Level; /** Somebody ran Zorqel with it on such a card. */ tested: boolean; reason: string; /** It may run, but the user should know this. */ note: string | null; card: Card | null; use: { backend: string; variant: string } | null }
 
 const GB = 1024 ** 3, CLASS = 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}'
 
@@ -21,10 +22,21 @@ export function readCards(text: string): Card[] {
   })
 }
 
+/** Three answers of Windows: does it know SSE4.2, AVX and AVX2? A Windows that says no to all of them is too old for the question. */
+export function readAvx2(text: string): boolean | null {
+  const m = /^(True|False) (True|False) (True|False)\s*$/m.exec(text)
+  return !m ? null : m[3] === 'True' ? true : m[1] === 'True' ? false : null
+}
+/** The call is described in memory, so Windows starts no compiler and writes no files. */
+const ASK = `$t = [AppDomain]::CurrentDomain.DefineDynamicAssembly((New-Object Reflection.AssemblyName 'Z'), 'Run').DefineDynamicModule('Z').DefineType('K', 'Public'); $m = $t.DefinePInvokeMethod('IsProcessorFeaturePresent', 'kernel32.dll', 'Public,Static,PinvokeImpl', 'Standard', [bool], [Type[]]@([uint32]), 'Winapi', 'Unicode'); $m.SetImplementationFlags('PreserveSig'); $k = $t.CreateType(); "$($k::IsProcessorFeaturePresent(38)) $($k::IsProcessorFeaturePresent(39)) $($k::IsProcessorFeaturePresent(40))"`
+let processor: Promise<Processor> | null = null
+/** Asked once, because it does not change while Zorqel runs. */
+const readProcessor = (): Promise<Processor> => (processor ??= new Promise((resolve) => execFile(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', ASK], { windowsHide: true, timeout: 20_000, encoding: 'utf8' }, (_e, out) => resolve({ name: cpus()[0]?.model.trim() || 'the processor', avx2: readAvx2(String(out ?? '')) }))))
+
 /** Changes nothing and needs no administrator rights. `folder` is where the engine will be, and may not exist yet. */
 export async function readHardware(folder: string): Promise<Hardware> {
-  const text = await new Promise<string>((resolve) => execFile(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'reg.exe'), ['query', CLASS, '/s'], { windowsHide: true, timeout: 15_000, encoding: 'utf8', maxBuffer: 20_000_000 }, (_e, out) => resolve(String(out ?? ''))))
-  return { cards: readCards(text), memory: totalmem(), free: await freeSpace(folder) }
+  const asked = readProcessor(), text = await new Promise<string>((resolve) => execFile(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'reg.exe'), ['query', CLASS, '/s'], { windowsHide: true, timeout: 15_000, encoding: 'utf8', maxBuffer: 20_000_000 }, (_e, out) => resolve(String(out ?? ''))))
+  return { cards: readCards(text), processor: await asked, memory: totalmem(), free: await freeSpace(folder) }
 }
 
 /** The folder may not exist yet. */
@@ -41,6 +53,7 @@ export const amount = (bytes: number): string => `${Math.round(bytes / GB)} GB`
 
 /** Which package of the engine a card needs. The lists come from Strata's signed list of packages for 0.2.47. */
 function packageFor(card: Card): { backend: string; variant: string } | string {
+  if (/basic display/i.test(card.name)) return 'Windows runs the graphics card with its own basic driver. Install the driver from the maker of the card, and look here again.'
   if (card.vendor === 'amd') return /\bRX (6[6-9]|7[4-9]|90)\d\d/i.test(card.name) ? { backend: 'hip', variant: '' } : `Strata has no engine for ${card.name}.`
   if (card.vendor !== 'nvidia') return `Zorqel cannot use Strata with ${card.name} yet.`
   const driver = nvidiaDriver(card.driver)
@@ -51,6 +64,20 @@ function packageFor(card: Card): { backend: string; variant: string } | string {
 
 /** The only card that Zorqel's step 1 ran on. Everything else says "Not tested". */
 const TESTED = /\bRX 7800 XT\b/i
+/** The AMD driver of step 1. Strata names no oldest one for AMD, so an older one is only a warning. */
+const AMD_TESTED = '32.0.32031.5009'
+/** Compares versions such as 32.0.32031.5009 number by number. */
+export function older(a: string, b: string): boolean {
+  const x = a.split('.').map(Number), y = b.split('.').map(Number), i = y.findIndex((n, at) => (x[at] ?? 0) !== n)
+  return i >= 0 && (x[i] ?? 0) < y[i]!
+}
+function noteFor(card: Card, processor: Processor): string | null {
+  const notes: string[] = []
+  if (card.vendor === 'amd' && !/^\d+(\.\d+){3}$/.test(card.driver)) notes.push('Windows does not say which AMD driver is installed. If the model does not start, get the newest one from AMD.')
+  else if (card.vendor === 'amd' && older(card.driver, AMD_TESTED)) notes.push(`The AMD driver ${card.driver} is older than the one that was tested (${AMD_TESTED}). It may work. If the model does not start, get the newest one from AMD.`)
+  if (processor.avx2 === null) notes.push('Windows does not say whether the processor has AVX2. The engine needs it, and does not start without it.')
+  return notes.join(' ') || null
+}
 
 /**
  * Says how the model will run. `model` is the size of its files. The disk is checked apart from this, because the model can go to another drive.
@@ -59,10 +86,11 @@ const TESTED = /\bRX 7800 XT\b/i
 export function judge(h: Hardware, model: number): Verdict {
   const cards = [...h.cards].sort((a, b) => b.memory - a.memory), fits = cards.map((card) => ({ card, use: packageFor(card) }))
   const best = fits.find((f) => typeof f.use !== 'string')
-  if (!best) return { level: 'unsupported', tested: false, reason: fits.length ? String(fits[0]!.use) : 'Windows reports no graphics card.', card: cards[0] ?? null, use: null }
-  const { card } = best, use = best.use as { backend: string; variant: string }, has = `${card.name} with ${amount(card.memory)}, and ${amount(h.memory)} of memory`
+  if (!best) return { level: 'unsupported', tested: false, reason: fits.length ? String(fits[0]!.use) : 'Windows reports no graphics card.', note: null, card: cards[0] ?? null, use: null }
+  if (h.processor.avx2 === false) return { level: 'unsupported', tested: false, reason: `The processor is too old (${h.processor.name}). The engine needs one with AVX2. Intel Core has it since about 2013, and AMD Ryzen always.`, note: null, card: best.card, use: null }
+  const { card } = best, note = noteFor(card, h.processor), use = best.use as { backend: string; variant: string }, has = `${card.name} with ${amount(card.memory)}, and ${amount(h.memory)} of memory`
   // Windows keeps a part of the memory for itself, so 32 GB show as a little less.
-  const tested = TESTED.test(card.name) && h.memory > 30 * GB, say = (level: Level, reason: string): Verdict => ({ level, tested, reason, card, use })
+  const tested = TESTED.test(card.name) && h.memory > 30 * GB, say = (level: Level, reason: string): Verdict => ({ level, tested, reason, note, card, use })
   if (card.memory < 7 * GB || h.memory + card.memory < model + 8 * GB) return say('too_big', `This PC has ${has}. That is not enough for this model.`)
   if (card.memory < 15 * GB || h.memory < 30 * GB) return say('slow', `This PC has ${has}. The model fits, but much of it stays outside of the graphics card.`)
   return say('well', `This PC has ${has}.`)

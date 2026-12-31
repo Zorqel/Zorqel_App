@@ -208,6 +208,8 @@ export interface StrataOffer {
   /** Somebody ran Zorqel with it on such a card. */
   tested: boolean
   reason: string
+  /** Something that may stop it from starting, such as an old driver. */
+  note: string | null
   /** Why it cannot be installed there: the disk is too full, or the path too long. */
   problem: string | null
   model: StrataPart; engine: StrataPart

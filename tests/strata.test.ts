@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { servedContext } from '../src/main/served'
 import { connectStrata, tightRoom } from '../src/main/strata/connect'
 import { download } from '../src/main/strata/download'
-import { judge, nvidiaDriver, readCards, readHardware } from '../src/main/strata/hardware'
+import { judge, nvidiaDriver, older, readAvx2, readCards, readHardware } from '../src/main/strata/hardware'
 import { readFeed } from '../src/main/strata/release'
 import { profile, Strata, type StrataOptions } from '../src/main/strata/strata'
 import { BUILT_IN, type StrataState } from '../src/shared/types'
@@ -416,7 +416,7 @@ describe('versions', () => {
 
 describe('the PC', () => {
   const card = (name: string, gb: number, driver = '32.0.15.8088') => ({ name, vendor: /RTX|GTX/.test(name) ? 'nvidia' as const : /Arc/.test(name) ? 'other' as const : 'amd' as const, memory: gb * 1024 ** 3, driver })
-  const say = (cards: ReturnType<typeof card>[], memory = 32) => judge({ cards, memory: memory * 1024 ** 3, free: 1e12 }, 32e9)
+  const say = (cards: ReturnType<typeof card>[], memory = 32) => judge({ cards, processor: CARD.processor, memory: memory * 1024 ** 3, free: 1e12 }, 32e9)
 
   it('reads the cards from Windows', async () => {
     const text = 'HKEY_LOCAL_MACHINE\\SYSTEM\\Class\\{x}\\0000\r\n    DriverDesc    REG_SZ    AMD Radeon RX 7800 XT\r\n    DriverVersion    REG_SZ    32.0.32031.5009\r\n    MatchingDeviceId    REG_SZ    PCI\\VEN_1002&DEV_747E\r\n    HardwareInformation.qwMemorySize    REG_QWORD    0x3ff000000\r\n\r\nHKEY_LOCAL_MACHINE\\SYSTEM\\Class\\{x}\\0000\\UMD\r\n    DriverDesc    REG_SZ    no card\r\n\r\nHKEY_LOCAL_MACHINE\\SYSTEM\\Class\\{x}\\0001\r\n    DriverDesc    REG_SZ    NVIDIA GeForce RTX 3060\r\n    MatchingDeviceId    REG_SZ    PCI\\VEN_10DE&DEV_2503\r\n'
@@ -424,6 +424,8 @@ describe('the PC', () => {
     expect(nvidiaDriver('32.0.15.8088')).toBe(580.88)
     const here = await readHardware(path.join(process.cwd(), 'not/there/yet'))
     expect(here.memory).toBeGreaterThan(0)
+    expect(here.processor.name.length).toBeGreaterThan(3)
+    expect(here.processor.avx2, 'Windows answers').not.toBeNull()
     expect(here.free).toBeGreaterThan(0)
   })
 
@@ -438,6 +440,32 @@ describe('the PC', () => {
     expect(say([card('NVIDIA GeForce GTX 1080 Ti', 11)])).toMatchObject({ use: { variant: 'cuda12' } })
     expect(say([card('NVIDIA GeForce RTX 4080', 16, '32.0.15.6000')])).toMatchObject({ level: 'unsupported', reason: expect.stringContaining('too old') })
     expect(say([card('Intel Arc A380', 6), card('AMD Radeon RX 7800 XT', 16)]).card!.name, 'the card that can do it').toContain('7800')
+  })
+
+  it('checks the processor', () => {
+    expect([readAvx2('True True True\r\n'), readAvx2('True True False\r\n'), readAvx2('False False False\r\n'), readAvx2('Add-Type : not allowed'), readAvx2('')]).toEqual([true, false, null, null, null])
+    const having = (avx2: boolean | null) => judge({ ...CARD, processor: { name: 'Xeon E5-2670 v2', avx2 } }, 32e9)
+    expect(having(true).note).toBeNull()
+    expect(having(false)).toMatchObject({ level: 'unsupported', use: null, reason: expect.stringMatching(/Xeon E5-2670 v2.*AVX2/) })
+    expect(having(null), 'not knowing it does not stop anybody').toMatchObject({ level: 'well', note: expect.stringContaining('AVX2') })
+  })
+
+  it('checks the driver of an AMD card', () => {
+    expect([older('32.0.21013.1000', '32.0.32031.5009'), older('32.0.32031.5009', '32.0.32031.5009'), older('32.0.32031.10000', '32.0.32031.5009'), older('31.9.99999.1', '32.0.1.1')]).toEqual([true, false, false, true])
+    const having = (driver: string) => say([card('AMD Radeon RX 7800 XT', 16, driver)])
+    expect(having('32.0.32031.5009').note).toBeNull()
+    expect(having('33.0.1.1').note).toBeNull()
+    expect(having('31.0.21013.1000'), 'only a warning, because nobody names an oldest driver').toMatchObject({ level: 'well', note: expect.stringContaining('31.0.21013.1000 is older') })
+    expect(having('').note).toContain('does not say which AMD driver')
+    expect(say([card('Microsoft Basic Display Adapter', 0)])).toMatchObject({ level: 'unsupported', reason: expect.stringContaining('basic driver') })
+  })
+
+  it('says both before the installation, and refuses a processor that cannot do it before anything is downloaded', async () => {
+    const { kit, make } = await setUp(), old = make(['1.0.0'], { hardware: async () => ({ ...CARD, cards: [{ ...CARD.cards[0]!, driver: '31.0.21013.1000' }] }) })
+    expect((await old.offer(null, false)).note).toContain('older')
+    const asked = kit.asked.length
+    await expect(make(['1.0.0'], { hardware: async () => ({ ...CARD, processor: { name: 'Old one', avx2: false } }) }).install(kit.get)).rejects.toThrow('processor is too old')
+    expect(kit.asked.length).toBe(asked)
   })
 })
 
