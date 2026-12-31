@@ -330,9 +330,10 @@ This is optional. If you have a server of your own, nothing changes for you.
 
 Open **Settings > Models**. Zorqel looks at your graphics card, its driver, the processor, the memory and the disk, and says **Runs well**, **Will be slow** or **Too big**. "Not tested" means that nobody has run it with Zorqel on such a card.
 
-1. Choose where the model goes. The engine always stays on the Windows drive. If you already have exactly the same model files, choose **Use files that I already have**.
-2. Press **Install**. You see the sizes, folders and licences before. The engine is about 1 GB, the model 32 GB, and its part for pictures 0.9 GB.
-3. You can pause the download and go on later, also after a restart.
+1. If there are two menus at the top, choose a model and a version. Larger versions are more exact and need more memory. One version is marked **recommended for this PC**. This is an estimate from your graphics card and memory.
+2. Choose where the model goes. The engine always stays on the Windows drive. If you already have exactly the same model files, choose **Use files that I already have**.
+3. Press **Install**. You see the sizes, folders and licences before. The engine is about 1 GB, the model 32 GB, and its part for pictures 0.9 GB.
+4. You can pause the download and go on later, also after a restart.
 
 The engine comes first. With an AMD card, it says whether it can use the card before the model is downloaded. At the end, Zorqel tests one answer and one tool call. Then the model is in the lists of Chat and Brain.
 
@@ -341,7 +342,8 @@ The engine comes first. With an AMD card, it says whether it can use the card be
 - **Load settings:** context, drafting, pictures and more. "Recommended" is a good start. If settings do not fit, one button brings back the last ones that worked.
 - **Speed test:** measures your PC with the settings you use now.
 - **Monitor:** speed, context, graphics memory, temperature. "Not available" means that the engine does not say it.
-- **Delete** removes the engine, and the model files that Zorqel downloaded. Your own files stay.
+- **More than one model:** you can install several, but only one is loaded at a time. Choose another installed one in the menus and press **Use this model**. Then choose it in Chat and Brain too. Each keeps its own settings.
+- **Delete** removes one model and the files that Zorqel downloaded for it. With the last one, the engine goes too. Your own files stay.
 
 ## 19. Using that model from another device
 

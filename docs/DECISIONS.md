@@ -753,3 +753,19 @@ The owner wanted this. It replaces "off by default" in D46.
 
 - The owner went through the steps for the PC with the RX 7800 XT and the laptop, and reported that all tests passed. The way between the two networks was a tunnel of the owner's own. The numbers for pictures on the graphics card (D50) were not reported yet. Tailscale, a real old driver and a changed address were not part of it.
 - Windows shows "Zorqel Digital" as the publisher. The licence names it too.
+
+## D52. Several built-in models (2026-12-31)
+
+Built on the laptop with a fake engine. **None of the new models has run for real yet.**
+
+- **One list,** `src/main/strata/catalog.ts`: five kinds of model with 16 versions. Addresses have fixed revisions. Sizes and checksums are those of Hugging Face, and the same as the ones Strata 0.2.47 expects.
+- **Only what ran is offered.** Each version names the graphics cards it ran on (`ran`). Without one it stays hidden. `--untested-models` shows them all, to try them. `tests/strata-models.test.ts` is the real test: an answer, eight tool calls, a picture, the speed test and a small task in Brain. After it passed, the card is entered in the list.
+- **Four engines.** Each kind of model needs its own package. Qwen3.6 and Ornith use Strata's general engine, whose newest package comes from an earlier release of the project. The signed list names it, and Zorqel takes addresses only from that project. Strata's set-up does not install that one, so Zorqel uses `strata components install-file`, which checks the signature again.
+- **One is loaded at a time.** Each installed model has its own files, load settings, speed results and entry in the lists of Chat and Brain. Only the one in use is offered there. A chat that still names another one gets a clear message, and the model is not changed behind the user's back.
+- **While another one is installed,** the one in use goes on answering until its memory is needed. If the new one fails, the old one is loaded again.
+- **Shared files.** Versions of Qwen4 have an 11.5 GB file in common. On the same drive it gets a second name instead of a second download. Deleting one model never deletes a file that another one uses. The engine is only deleted with the last model.
+- **The estimate:** a version runs well when it fits on the card as a whole with some GB of room, or when card and memory together have 12 GB more than its size. Qwen3.6 and Ornith keep a full copy in the normal memory, so they need more of it. Muse Glimmer is slow as soon as a part of it is not on the card. Recommended is the version that ran on such a card, otherwise the largest that runs well. The limits are Strata's planning numbers and D41, not measurements.
+- **Privacy.** On NVIDIA cards, Inkling's engine keeps conversations on the disk by default (up to 8 GB, read in its source). Zorqel always turns that off (`conversation_cache_gb: 0`), and the real test looks for such files.
+- **Settings** differ from engine to engine, so each model shows only its own. For Qwen3.6 and Ornith, Zorqel keeps the conversation in fp16 and not in fp32, which is half of the graphics memory.
+- **An installation from before** is taken over as it is. Nothing is downloaded or prepared again.
+- **Left out:** Qwen3.8 Flash Next, NemoChonk, Hy4 Flash, Ling and DeepSeek. They are too large for the PCs we can test on. Versions of other people without the makers' limits are left out too.
