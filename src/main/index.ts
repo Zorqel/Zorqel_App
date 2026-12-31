@@ -19,6 +19,8 @@ import { Sandbox } from './sandbox/sandbox'
 import { Setup } from './setup/setup'
 import { Toolbox } from './setup/toolbox'
 import { readWindows } from './setup/windows'
+import { connectStrata } from './strata/connect'
+import { Strata } from './strata/strata'
 import { FEED, Updater } from './update'
 import { Vault } from './vault'
 
@@ -57,6 +59,9 @@ async function start(): Promise<void> {
   const connections = new Connections(db, vault, fetch)
   const mcp = new McpManager(db, vault, app.getVersion(), () => void mcp.list().then((servers) => emit({ type: 'mcp', servers })), fetch, data, path.join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'tools'))
   const gateway = new Gateway(connections, fetch)
+  // Not in Roaming, because it is large, and a short path, because Strata's own are very long. A test copy keeps everything together.
+  const strata = new Strata(path.join(app.commandLine.hasSwitch('user-data-dir') || !process.env.LOCALAPPDATA ? app.getPath('userData') : path.join(process.env.LOCALAPPDATA, 'Zorqel'), 'strata'), fetch)
+  connectStrata(strata, connections, gateway)
   const chats = new Chats(db, connections, gateway, mcp, emit)
   const engine = path.join(app.isPackaged ? path.join(process.resourcesPath, 'engine') : path.join(app.getAppPath(), 'vendor', 'opencode'), 'opencode.exe')
   answerProxyLogins()
@@ -254,7 +259,7 @@ async function start(): Promise<void> {
     closing = true
     event.preventDefault()
     chats.stopAll()
-    void Promise.race([Promise.all([mcp.stopAll(), brain.dispose()]), new Promise((r) => setTimeout(r, 7000))]).then(() => { updater.dispose(); db.close(); updater.finish(); app.quit() })
+    void Promise.race([Promise.all([mcp.stopAll(), brain.dispose(), strata.dispose()]), new Promise((r) => setTimeout(r, 7000))]).then(() => { updater.dispose(); db.close(); updater.finish(); app.quit() })
   })
   await window.loadURL(devUrl ?? `${APP_ORIGIN}/index.html`)
   mcp.startEnabled()

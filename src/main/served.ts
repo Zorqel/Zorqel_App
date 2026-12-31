@@ -3,11 +3,14 @@ import { redact, type FetchLike, type Route } from './providers/common'
 
 const size = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null)
 
+/** Servers that Zorqel treats in a special way. */
+export type ServerKind = 'llama' | 'strata' | null
+
 /**
  * The context a server on the user's own hardware really gives a model. It depends on how the server was started,
  * so it is read from the running server and not from what the model could do. null when the server does not say.
  */
-export async function servedContext(route: Pick<Route, 'baseUrl' | 'apiKey' | 'modelId'>, fetch: FetchLike, timeoutMs = 3000): Promise<{ context: number | null; /** It is llama.cpp. */ llama: boolean }> {
+export async function servedContext(route: Pick<Route, 'baseUrl' | 'apiKey' | 'modelId'>, fetch: FetchLike, timeoutMs = 3000): Promise<{ context: number | null; kind: ServerKind }> {
   const base = route.baseUrl.replace(/\/+$/, ''), root = base.replace(/\/v1$/, ''), id = route.modelId
   const get = async (url: string): Promise<any> => {
     try {
@@ -29,7 +32,9 @@ export async function servedContext(route: Pick<Route, 'baseUrl' | 'apiKey' | 'm
     ?? size(loaded?.context) ?? size(list(studioOld?.data).find((m) => m?.id === id)?.loaded_context_length) // LM Studio
     ?? size(running?.context_length) // Ollama
     ?? size(listed?.context_length) ?? size(listed?.meta?.n_ctx) ?? size(listed?.max_model_len) // llama.cpp without /props, vLLM and others
-  return { context, llama: typeof props?.build_info === 'string' }
+  // Strata describes itself like llama.cpp, but cannot do everything that llama.cpp can.
+  const build = props?.build_info
+  return { context, kind: typeof build !== 'string' ? null : /^Strata\b/i.test(build) ? 'strata' : 'llama' }
 }
 
 /** Ends the thinking of a reply that is being written. The model then answers from what it has thought so far. Only llama.cpp can do this. */

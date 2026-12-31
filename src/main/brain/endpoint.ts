@@ -15,6 +15,8 @@ export interface CallRights { modelRef: string; cloud: boolean; anthropic: boole
   onRead?: GatewayRequest['onRead']
   /** Gets a way to end the thinking of the running reply, when the server has one. */
   control?: GatewayRequest['control']
+  /** For a server that takes the limit for thinking only at the start. */
+  thinkTokens?: number
   /** The tool calls of one reply, before the engine gets them. */
   batch?(ids: string[]): void
   /** Applies spending limits. Throws when the call may not be made. */
@@ -174,7 +176,7 @@ export class ModelEndpoint {
     const limit = Number(body.max_completion_tokens ?? body.max_tokens)
     const offered: any[] = body.tools ?? []
     return {
-      ...(rights.control ? { control: rights.control } : {}), ...(rights.onRead ? { onRead: rights.onRead } : {}), modelRef: rights.modelRef, system: system.join('\n\n'), turns,
+      ...(rights.control ? { control: rights.control } : {}), ...(rights.onRead ? { onRead: rights.onRead } : {}), ...(rights.thinkTokens ? { thinkTokens: rights.thinkTokens } : {}), modelRef: rights.modelRef, system: system.join('\n\n'), turns,
       tools: [
         ...offered.filter((t) => t.function.name !== USE_TOOL && !rights.hidden?.includes(t.function.name)).map((t) => ({ name: forModel(t.function.name), description: t.function.description ?? '', schema: t.function.parameters ?? { type: 'object' } })),
         ...(offered.some((t) => t.function.name === USE_TOOL) ? (rights.tools ?? []).map(({ name, description, schema }) => ({ name, description, schema })) : [])

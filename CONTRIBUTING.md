@@ -22,7 +22,7 @@ npm run dev      # starts the app
 
 Tests that run programs need the sandbox: Windows 11, version 24H2 or newer. `node scripts/can-sandbox.mjs` says whether your PC has it. On GitHub, the other tests run when it is missing.
 
-Tests cost nothing: no test calls a real provider. They use their own data folders and never touch an installed Zorqel. Set `ZORQEL_EXE` to test a packaged app.
+Tests cost nothing: no test calls a real provider. They use their own data folders and never touch an installed Zorqel. Set `ZORQEL_EXE` to test a packaged app. `tests/strata-live.test.ts` runs the real local engine on your graphics card. It is skipped unless you set the variables named at its top.
 
 ## Rules
 

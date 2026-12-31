@@ -7,6 +7,7 @@ export interface Route { type: ProviderType; baseUrl: string; apiKey: string | n
   /** Runs on the user's own hardware. */
   own?: boolean
   llama?: boolean
+  strata?: boolean
   timeouts?: Partial<Timeouts> }
 export interface ToolSpec { name: string; description: string; schema: Record<string, unknown> }
 export interface ToolCall { id: string; name: string; args: string }
@@ -28,6 +29,8 @@ export interface StreamRequest {
   onRead?: (part: number) => void
   /** Called with a way to end the thinking of this reply early, when the server has one. */
   control?: (end: () => Promise<boolean>) => void
+  /** After about so many tokens of thinking, the model should answer. For a server that takes this only at the start, which is Strata. */
+  thinkTokens?: number
   /** Only values the user chose. A missing one is not sent. */
   setup?: Partial<Omit<ModelSetup, 'prompt' | 'contextLimit' | 'maxTokens'>>
 }

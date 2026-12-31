@@ -74,6 +74,7 @@ export const openaiAdapter: Adapter = {
     if (steer) body.reasoning_control = true
     // Reading a long conversation can take minutes. Without a sign of life, a tunnel or proxy in between ends the connection after about 100 seconds.
     if (route.llama) Object.assign(body, { return_progress: true, sse_ping_interval: 15 })
+    if (route.strata && request.thinkTokens && request.setup?.reasoning !== 'off') body.reasoning_budget_tokens = request.thinkTokens
     let steered = false
 
     const dog = new Watchdog(signal, timeouts)

@@ -683,7 +683,7 @@ export class Brain {
       progress: (e) => { if (e) run.detector.beat(e.text.length); else run.detector.rest(); const s = e ? run.meter.add(e.type, e.text) : run.meter.start(); if (s) this.speed(run, s) },
       failed: (error) => { run.error = error },
       broken: (cut) => { run.cut = cut },
-      control: (end) => { run.endThinking = end },
+      control: (end) => { run.endThinking = end }, thinkTokens: this.settings().thinkingPart,
       onRead: (part) => { const s = run.meter.read(part); if (s) this.speed(run, s) },
       batch: (ids) => { for (const id of ids) run.batch.set(id, ids) },
       // The list stays the same during a task. A local server reads the whole conversation again when its beginning changes, which takes minutes.

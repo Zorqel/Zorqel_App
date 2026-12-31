@@ -10,15 +10,20 @@ import { hiddenReasons } from './relevance'
 import { anthropicAdapter } from './providers/anthropic'
 import { ModelError, type Adapter, type FetchLike, type Route } from './providers/common'
 import { openaiAdapter } from './providers/openai'
-import { countTokens, serverInfo, servedContext } from './served'
+import { countTokens, serverInfo, servedContext, type ServerKind } from './served'
 import type { Vault } from './vault'
 
 export const adapterFor = (type: Connection['type']): Adapter => (type === 'anthropic' ? anthropicAdapter : openaiAdapter)
 
+/** The connection of the model that Zorqel runs itself. */
+export const BUILT_IN = 'built-in'
+
 export class Connections {
   private facts: ModelFacts
-  /** Models that a running llama.cpp server offers. Read again before every task. */
-  private llama = new Set<string>()
+  /** Which models a running llama.cpp or Strata offers. Read again before every task. */
+  private kinds = new Map<string, ServerKind>()
+  /** Where the built-in model answers now, or null while it does not run. Its key is only in memory. */
+  builtIn: () => { baseUrl: string; apiKey: string } | null = () => null
   /** Called when the server of a model reports another context size. */
   onChange: () => void = () => {}
   constructor(private db: Db, private vault: Vault, private fetch: FetchLike) { this.facts = new ModelFacts(fetch) }
@@ -27,6 +32,7 @@ export class Connections {
 
   async save(input: Payload<'connections.save'>): Promise<Connection> {
     const url = checkUrl(input.baseUrl, input.type !== 'custom')
+    if (input.id === BUILT_IN) throw new Error('Zorqel sets up the built-in model itself.')
     const old = input.id ? this.row(input.id) : undefined
     const id = old?.id ?? randomUUID()
     // Built-in providers are always cloud. For another address on the internet, only the user can know.
@@ -49,8 +55,18 @@ export class Connections {
   }
 
   remove(id: string): void {
+    if (id === BUILT_IN) throw new Error('Zorqel sets up the built-in model itself.')
     this.vault.remove(`connection:${id}`)
     this.db.run('DELETE FROM connections WHERE id = ?', id)
+  }
+
+  /** Lists the built-in model, or takes it out when it was deleted. What the user set for it stays while it is only stopped. */
+  async showBuiltIn(on: boolean): Promise<void> {
+    if (!on) { this.db.run('DELETE FROM connections WHERE id = ?', BUILT_IN); return }
+    // The address is only a stand-in. The real one is new for each start.
+    this.db.run('INSERT OR IGNORE INTO connections (id, name, type, base_url, created_at) VALUES (?, ?, ?, ?, ?)', BUILT_IN, 'Built-in model', 'custom', 'http://127.0.0.1:1/v1', Date.now())
+    const found = await this.refreshModels(BUILT_IN)
+    if (!found.ok) throw new Error(found.message)
   }
 
   async test(id: string): Promise<TestResult> {
@@ -129,8 +145,8 @@ export class Connections {
   async readContext(modelRef: string): Promise<void> {
     const model = this.model(modelRef)
     if (!model.own) return
-    const { context: live, llama } = await servedContext(await this.route(modelRef), this.fetch)
-    if (llama) this.llama.add(modelRef); else this.llama.delete(modelRef)
+    const { context: live, kind } = await servedContext(await this.route(modelRef), this.fetch)
+    this.kinds.set(modelRef, kind)
     if (live === null || (model.contextLive && live === model.contextSize) || !this.db.raw.isOpen) return
     this.db.run('UPDATE models SET live_context = ? WHERE id = ?', live, modelRef)
     this.onChange()
@@ -180,12 +196,20 @@ export class Connections {
   async route(modelRef: string): Promise<Route> {
     const model = this.model(modelRef)
     const c = this.row(model.connectionId)
-    return { type: c.type, baseUrl: c.base_url, apiKey: await this.vault.get(`connection:${c.id}`), modelId: model.modelId, maxOutput: model.maxOutput, reasoning: model.reasoning, own: model.own, llama: this.llama.has(modelRef), timeouts: { ...(c.first_seconds ? { firstMs: c.first_seconds * 1000 } : {}), ...(c.idle_seconds ? { idleMs: c.idle_seconds * 1000 } : {}) } }
+    const kind = c.id === BUILT_IN ? 'strata' : this.kinds.get(modelRef)
+    return { type: c.type, ...(await this.access(c)), modelId: model.modelId, maxOutput: model.maxOutput, reasoning: model.reasoning, own: model.own, llama: kind === 'llama', strata: kind === 'strata', timeouts: { ...(c.first_seconds ? { firstMs: c.first_seconds * 1000 } : {}), ...(c.idle_seconds ? { idleMs: c.idle_seconds * 1000 } : {}) } }
+  }
+
+  private async access(c: Row): Promise<{ baseUrl: string; apiKey: string | null }> {
+    if (c.id !== BUILT_IN) return { baseUrl: c.base_url, apiKey: await this.vault.get(`connection:${c.id}`) }
+    const live = this.builtIn()
+    if (!live) throw new ModelError('offline', 'The built-in model is not running. Start it first.')
+    return live
   }
 
   private async fetchModels(id: string) {
     const c = this.row(id)
-    return adapterFor(c.type).listModels({ type: c.type, baseUrl: c.base_url, apiKey: await this.vault.get(`connection:${id}`), maxOutput: null, reasoning: 'unknown', own: isOwn(c.type, c.base_url, c.own) }, AbortSignal.timeout(20_000), this.fetch)
+    return adapterFor(c.type).listModels({ type: c.type, ...(await this.access(c)), maxOutput: null, reasoning: 'unknown', own: isOwn(c.type, c.base_url, c.own) }, AbortSignal.timeout(20_000), this.fetch)
   }
 
   private row(id: string): Row {
