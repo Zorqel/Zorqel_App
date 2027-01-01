@@ -34,7 +34,7 @@ Record any change to these in `docs/DECISIONS.md`.
 - **Coding engine**: OpenCode, MIT licensed, https://opencode.ai/docs/. Run a pinned, unmodified version as a background process and control it through its documented server API, SDK and plugins. Avoid forking it. Put it behind our own `AgentEngine` interface so it can be replaced later.
 - **Storage**: SQLite with versioned migrations.
 - **API keys**: encrypted with Windows user-level protection, such as Electron `safeStorage`. Never store keys in plain text, logs, the database, exports or git.
-- **Local models**: any OpenAI-compatible server. It may run on this PC or on a **remote PC that Zorqel cannot control**. Zorqel can only send requests to it and read what it reports. It cannot start, stop or configure it.
+- **Local models**: any OpenAI-compatible server. It may run on this device or on a **remote device that Zorqel cannot control**. Zorqel can only send requests to it and read what it reports. It cannot start, stop or configure it.
 - **Built-in local models** (section 4.1): Strata, MIT licensed, https://github.com/Niko1221/Strata. A pinned, unmodified version in its own process and folder, behind our own interface so it can be replaced later. Zorqel starts, stops and configures only the engine that it installed itself.
 - **Sandbox**: Microsoft Execution Containers (MXC, MIT, https://github.com/microsoft/mxc), a pinned stable version. Only its ProcessContainer backend is used. No experimental backends for normal tasks, and never its audit mode. It runs in a helper process of its own.
 - **Installer**: a normal Windows `.exe` installer, with an uninstaller that asks before deleting user data.
@@ -42,7 +42,7 @@ Record any change to these in `docs/DECISIONS.md`.
 
 Electron security is required: context isolation on, Node integration off in the interface, sandboxed renderer, validated IPC messages, and a strict content security policy. Bind background servers to `127.0.0.1` with a random password. The one exception is sharing a model (section 4.2), which is off until the user turns it on.
 
-**My setup:** Zorqel runs on my Windows laptop. My local model is Qwen4 35B A3B, served by Strata on another PC with an AMD Radeon RX 7800 XT (16 GB) and 32 GB of RAM. A second PC has an RX 9070 XT (16 GB) and is not available for tests at the moment. Do not hardcode any of this. Other users will have different hardware.
+**My setup:** Zorqel runs on my Windows laptop. My local model is Qwen4 35B A3B, served by Strata on another device with an AMD Radeon RX 7800 XT (16 GB) and 32 GB of RAM. A second device has an RX 9070 XT (16 GB) and is not available for tests at the moment. Do not hardcode any of this. Other users will have different hardware.
 
 ## 4. Connections
 
@@ -59,8 +59,8 @@ Electron security is required: context isolation on, Node integration off in the
 
 - Offer adjustable waiting times and a connection test that shows the response time.
 - After a dropped connection, never repeat a command or file edit that may already have run.
-- Warn when a server outside this PC uses plain `http`, unless the user confirms that it is reached through a VPN.
-- Read the real context size from the running server. Warn when the limit set in Zorqel is higher. Explain that context size, GPU and memory options can only be changed on the PC that runs the server.
+- Warn when a server outside this device uses plain `http`, unless the user confirms that it is reached through a VPN.
+- Read the real context size from the running server. Warn when the limit set in Zorqel is higher. Explain that context size, GPU and memory options can only be changed on the device that runs the server.
 - Show a read-only page with what the server reports about its model, context and active settings. If the server does not offer this, say so and keep working.
 
 ### Settings for each model
@@ -74,18 +74,18 @@ Electron security is required: context isolation on, Node integration off in the
 - Zorqel is in control. It uses only the engine, the API server that belongs to it, and the engine's own programs for setting up and for preparing the draft layer. It never uses the engine's app, chat, agent, web tools or updates.
 - Optional. Without it, Zorqel works as before, and all other connections keep working.
 - **Models:** the models and versions that the engine's own list has, in two menus. Versions without the makers' limits are left out. Their files have fixed revisions and checksums. The licence is shown before the download. They need no test by us first, but the page says when nobody has run a version with Zorqel on such a graphics card.
-- **Icons:** each version has one, worked out from the hardware of the PC that Zorqel runs on. Green check: it fits on the graphics card. Yellow: it shares graphics memory and memory. Red cross: it does not fit, and cannot be installed. Green ones come first, then yellow, then red. The models themselves are not sorted. One version is marked "Recommended". This is an estimate, and never shows a speed that was not measured on this PC.
+- **Icons:** each version has one, worked out from the hardware of the device that Zorqel runs on. Green check: it fits on the graphics card. Yellow: it shares graphics memory and memory. Red cross: it does not fit, and cannot be installed. Green ones come first, then yellow, then red. The models themselves are not sorted. One version is marked "Recommended". This is an estimate, and never shows a speed that was not measured on this device.
 - One model is loaded at a time. Others can stay installed, and changing takes one click. Each can be deleted alone. Load settings are kept for each model.
 - **Check first:** graphics card, driver, processor, memory and disk space. Say what fits, with the reason.
-- **One Install button.** Before it starts, show the size of the engine and the model, the folder and the licences. After that, ask nothing more, except where Windows itself asks.
+- **One button.** It says "Load model" when the files are on the device, and "Download and load" otherwise. Before it starts, show the size of the engine and the model, the folder and the licences. After that, ask nothing more, except where Windows itself asks.
 - Offer only engine versions that were tested with Zorqel, with a way back to the version before. Read packages from the engine's signed list, and check signatures and checksums. The engine never updates itself or looks for updates.
-- Model files come only from Hugging Face, with fixed checksums. Downloads can be paused, resumed and checked. The user chooses the drive, can reuse files they already have, also those of another program, which are only read, and can delete the model.
+- Model files come only from Hugging Face, with fixed checksums. Downloads can be paused, resumed and checked. The user chooses the drive, can reuse files they already have, also those of another program, which are only read, and can delete the model. Zorqel remembers the folder of each version. Each time the page opens, it looks whether the files are still there, and marks these versions "Downloaded".
 - After installing, test one answer and one tool call. When memory runs out, lower the settings and try again. Save what worked.
 - **Load settings:** context, drafting, pictures, conversation memory, free graphics memory and answers at the same time, with "Recommended" as the default. More under Expert settings. Never offer settings that open the engine to the network, add its tools or keep conversations. If chosen settings do not fit, say so and offer the last ones that worked.
-- **Speed test:** show only what was measured on this PC, with the settings used.
+- **Speed test:** show only what was measured on this device, with the settings used.
 - Connect the model to Chat and Brain with its real context size. Its calls go through the gateway like all others.
 - Start, Stop and Restart. Unload after an adjustable idle time and load again when needed. The engine ends when Zorqel closes or crashes. Never stop a server that Zorqel did not start, and never touch a Strata that the user installed.
-- Leave graphics memory free for Windows. When a program that Brain tests needs the graphics card and memory is short, say so and never let the PC freeze.
+- Leave graphics memory free for Windows. When a program that Brain tests needs the graphics card and memory is short, say so and never let the device freeze.
 - **Privacy:** after the download, the engine works without internet. Its web search, web pages, tools, remote pictures and tunnel are off. It writes no conversations to the disk. Its logs contain none and are deleted with the model.
 - **Monitor:** model state, writing and reading speed, context, active requests, graphics memory, graphics card use, temperature and memory, as the engine reports them. Show "Not available" instead of guessing. It must not slow the model down.
 
@@ -96,8 +96,8 @@ Electron security is required: context isolation on, Node integration off in the
 - It listens only on the network that the user chose: the home network, or Tailscale for other networks. Recommend Tailscale, because it encrypts the connection. Say that the home network does not. Never open router ports or make a public tunnel.
 - Always require a strong key: a random one by default, or the user's own with at least 16 characters. It is stored encrypted, never logged, and can be replaced. Show the address and the key with Copy buttons.
 - Show clearly when sharing is on and which devices are connected. Explain the question of the Windows firewall before it appears. Zorqel does not change the firewall itself.
-- While sharing is on, closing the window keeps Zorqel in the system tray. Zorqel says so before sharing is turned on, and not at each closing. "Quit" there ends everything. "Start with Windows" and "Keep this PC awake while sharing" are off by default.
-- On the other device, the address and the key are enough. A loading model and a busy model each have a clear message. A PC that is off or asleep and a lost connection share one, because the other device cannot tell them apart.
+- While sharing is on, closing the window keeps Zorqel in the system tray. Zorqel says so before sharing is turned on, and not at each closing. "Quit" there ends everything. "Start with Windows" and "Keep this device awake while sharing" are off by default.
+- On the other device, the address and the key are enough. A loading model and a busy model each have a clear message. A device that is off or asleep and a lost connection share one, because the other device cannot tell them apart.
 
 ## 5. Zorqel Chat
 
@@ -200,7 +200,7 @@ Users can set limits per task and per day. Reaching a limit stops cloud calls. A
 - **Outside, always:** Zorqel, API keys, model connections and the rescue model. No environment variables of the user reach the sandbox.
 - **Files:** writing only in the project folder and in a temporary folder that belongs to it. Reading only the tools that are needed. `.git` is read-only, so settings and hooks cannot change. OpenCode's own file tools run outside the sandbox and must follow the same limits, enforced by Zorqel.
 - **Packages:** each project has its own. Global packages are never installed.
-- **Internet:** off by default. Package sites are allowed by name through Zorqel's own filter when they are needed. Anything else needs the user's permission. The home network and other programs on this PC are blocked.
+- **Internet:** off by default. Package sites are allowed by name through Zorqel's own filter when they are needed. Anything else needs the user's permission. The home network and other programs on this device are blocked.
 - **Files from the internet.** The model asks Zorqel for a picture, font or other file, and the sandbox stays offline. Zorqel shows the web site and asks, once per site and task, or never again for this project after "Always allow", which can be taken back. It downloads the file itself, without cookies or keys, only from public addresses and with a size limit. It checks that a picture really is one, and does not accept programs this way. The file is saved in the project folder, and its source and licence, if known, go into a list there.
 - **Finding pictures.** Zorqel offers the model a search for freely licensed pictures, at first in Wikimedia Commons. The site sees the search words, but no code.
 - Finished work uses local files, unless the task asks for links.
@@ -273,13 +273,13 @@ The user can reset today, this week (from Monday, in local time) or all time. A 
 
 **Next: built-in local models, version 0.2.0-beta.** Seven steps. After each one: run all tests, show the real output, say what works and what does not, and **stop**.
 
-1. **Prove it works,** outside the main app, on a PC with the graphics card: chat, thinking, tool calls, cancelling, repeated long prompts and one full Brain task, compared with llama.cpp. List every download, page and connection of the engine. Then the same without internet. If tool calls are not reliable, do not go on.
+1. **Prove it works,** outside the main app, on a device with the graphics card: chat, thinking, tool calls, cancelling, repeated long prompts and one full Brain task, compared with llama.cpp. List every download, page and connection of the engine. Then the same without internet. If tool calls are not reliable, do not go on.
 2. **Engine:** install, check, start, stop and go back.
 3. **The "Models" page.**
 4. **Sharing.**
 5. **Monitor.**
 6. **Load settings,** expert settings, pictures, drafting and a speed test.
-7. **Final tests** with the installed app on two PCs in different networks: full disk, interrupted download, too little memory, old driver, engine crash, sleep and wake, wrong key and a changed address. Prove that nothing works without the key and that only the listed pages can be reached. Update README, privacy page, security policy, guide and licences. **Stop. Nothing is published without approval.**
+7. **Final tests** with the installed app on two devices in different networks: full disk, interrupted download, too little memory, old driver, engine crash, sleep and wake, wrong key and a changed address. Prove that nothing works without the key and that only the listed pages can be reached. Update README, privacy page, security policy, guide and licences. **Stop. Nothing is published without approval.**
 
 ## 9. Testing
 
