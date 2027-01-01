@@ -31,7 +31,7 @@ These are by design and described in the guide:
 - The sandbox shares the Windows core with everything else. It is a weaker wall than a virtual machine.
 - Recognising risky commands and secrets works with patterns. It is an extra help, not a wall.
 - Tool servers for Chat are programs by others. They run with your rights once you turn them on.
-- The engine of the built-in model is a program by another project. Zorqel takes only the version that was tested, checks its signature and checksums, and lets it listen on this PC only. It does not run in the sandbox.
+- The engine of the built-in model is a program by another project. Zorqel takes only the version that was tested, checks its signature and checksums, and lets it listen on this device only. It does not run in the sandbox.
 - Sharing a model is off until you turn it on. In a home network it is not encrypted, so somebody in that network could read the messages and the key. Everybody who can reach the address can try keys. A random key cannot be guessed, an own one perhaps. Zorqel opens no router ports and makes no tunnel. If you make one yourself, its address may be reachable from the whole internet.
 - Harmful software under your Windows account can read what Zorqel can read.
 - The installer is not signed. Compare the SHA-256 on the release page. An update inside the app is compared with the checksum that GitHub gives. That protects against a broken or changed download, but not if somebody takes over this repository.

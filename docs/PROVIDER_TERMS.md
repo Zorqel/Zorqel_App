@@ -4,7 +4,7 @@
 
 ## What Zorqel does with model output
 
-1. Shows it to you and stores it in your chat or task, on your PC.
+1. Shows it to you and stores it in your chat or task, on your device.
 2. In Brain, passes the advice of a rescue model to your main model during the same task.
 3. After a fix that tests or a build confirmed, asks your **main model** to write a short lesson: the situation, the cause and what worked. Reviewers do not write notes, but their advice may have shaped the fix. Each note lists the models that took part.
 4. In a later task of the same project, adds a few fitting notes to the question as background.

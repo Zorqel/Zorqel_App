@@ -1,12 +1,12 @@
 # Zorqel
 
-A free Windows app where a model on your own PC does the work. When it is stuck, a stronger model gives it one piece of advice.
+A free Windows app where a model on your own device does the work. When it is stuck, a stronger model gives it one piece of advice.
 
 ![Zorqel Brain with a finished task](docs/images/brain-result.png)
 
 - **Zorqel Chat**: talk to any connected model, local or cloud. With files, projects, search and tools.
-- **A model on your PC with one click**: new in this beta, for graphics cards with 16 GB. Your other devices can use it too.
-- **Zorqel Brain**: a coding agent for a folder on your PC. It writes the code, tests it in a sandbox, looks at the result and shows you pictures of it.
+- **A model on your device with one click**: new in this beta, for graphics cards with 16 GB. Your other devices can use it too.
+- **Zorqel Brain**: a coding agent for a folder on your device. It writes the code, tests it in a sandbox, looks at the result and shows you pictures of it.
 
 Zorqel is free and open source (MIT). There is no account, no subscription and no telemetry of its own. You bring your own local model or API key.
 
@@ -17,7 +17,7 @@ Zorqel is free and open source (MIT). There is no account, no subscription and n
 | | |
 |---|---|
 | **Any model** | llama.cpp, LM Studio, Ollama and other OpenAI-compatible servers. Anthropic, OpenAI, Google Gemini, DeepSeek, Mistral and OpenRouter with your own key. |
-| **Built-in local model** | Zorqel can install and run a model itself, with the engine [Strata](https://github.com/Niko1221/Strata). Nine models with 86 versions, each with an icon that says whether it fits on your PC. After the download it works without internet. You can share it with your own devices, protected by a key. |
+| **Built-in local model** | Zorqel can install and run a model itself, with the engine [Strata](https://github.com/Niko1221/Strata). Nine models with 86 versions, each with an icon that says whether it fits on your device. After the download it works without internet. You can share it with your own devices, protected by a key. |
 | **You decide** | Before new work, Zorqel asks what the task leaves open, such as the programming language. A refusal with a reason holds for the whole task. |
 | **Tests in a sandbox** | Everything the model starts runs in a sandbox of Windows. Games, programs and websites are started unseen, used with keys and clicks, and checked point by point. |
 | **Rescue mode** | Zorqel notices when the model is stuck: the same error again and again, no progress, endless thinking. Only then it asks the rescue model, once, for a new approach. |
@@ -56,12 +56,12 @@ Without the sandbox, Brain can write files but never runs anything. Zorqel then 
 ## Install
 
 1. Download `Zorqel-Setup-0.2.0-beta.exe` from the Releases page.
-2. Windows will probably warn you: "Windows protected your PC". The installer has no paid signature. Compare its SHA-256 with the one on the release page:
+2. Windows will probably warn you: "Windows protected your device". The installer has no paid signature. Compare its SHA-256 with the one on the release page:
    ```powershell
    Get-FileHash .\Zorqel-Setup-0.2.0-beta.exe
    ```
    If it matches, choose **More info**, then **Run anyway**.
-   On PCs where **Smart App Control** is on, Windows can block unsigned programs without this choice. Do not turn it off only for Zorqel.
+   On devices where **Smart App Control** is on, Windows can block unsigned programs without this choice. Do not turn it off only for Zorqel.
 3. Open Zorqel, choose **Open settings**, and add a connection. For the built-in model, open **Models** there.
 
 **[Read the full guide](docs/GUIDE.md)**
@@ -73,7 +73,7 @@ Zorqel uses [Microsoft Execution Containers (MXC)](https://github.com/microsoft/
 **What a program that the model starts cannot do.** We tried each of these, and most of them also without the sandbox, to be sure that the attack itself works:
 
 - read or change files outside the project folder and its own temporary folder, also not through links, other spellings of a path, child programs or scripts of the project;
-- reach the internet, your home network or other programs on your PC. Package sites such as npm and PyPI open only when they are needed, after you allowed it;
+- reach the internet, your home network or other programs on your device. Package sites such as npm and PyPI open only when they are needed, after you allowed it;
 - see your API keys or environment variables. Keys, model connections and Zorqel itself stay outside;
 - see your windows or take an ordinary picture of your screen;
 - change the version data of the project (`.git`), use the clipboard, or press keys in your other programs;
@@ -85,7 +85,7 @@ Zorqel uses [Microsoft Execution Containers (MXC)](https://github.com/microsoft/
 - **Your screen, against a real attack.** Programs run on a desktop of their own, where your windows and your screen cannot be seen. That stops ordinary screenshots. A program that is made to attack can go back to your desktop and take a picture. It has no internet to send it, but it could save it in the project, where a model may read it. Windows offers no lock against this yet.
 - **What you start yourself.** The finished program runs in your normal Windows, with your rights. So do tools and MCP servers that you turn on.
 - **Data during an installation.** While package sites are open, a package could send data of the project there.
-- **Mistakes in Windows, in MXC or in Zorqel.** MXC is young. A sandbox shares the Windows core with everything else, so it is a weaker wall than a separate PC or a virtual machine.
+- **Mistakes in Windows, in MXC or in Zorqel.** MXC is young. A sandbox shares the Windows core with everything else, so it is a weaker wall than a separate device or a virtual machine.
 
 **A note on Microsoft's telemetry:** MXC sends diagnostic events to Microsoft, and nobody can turn that off: that a sandbox started or ended, the kind of error, exit code and duration. According to Microsoft, they contain no commands, file names or output. Zorqel tells you once, before it uses the sandbox for the first time. Details are in [PRIVACY.md](PRIVACY.md).
 
@@ -103,7 +103,7 @@ Zorqel uses [Microsoft Execution Containers (MXC)](https://github.com/microsoft/
 
 ## Using what models write
 
-Zorqel does not train, fine-tune or distil models, and it has no function that collects data for that. Project notes are short texts in a database on your PC. They are added to a later question as background, and the model itself stays as it is.
+Zorqel does not train, fine-tune or distil models, and it has no function that collects data for that. Project notes are short texts in a database on your device. They are added to a later question as background, and the model itself stays as it is.
 
 We read the official terms of the providers on 28 December 2026 with this in mind. None of the terms we read forbids keeping such notes for your own work. Most of them do forbid using output to train competing models. The details and links are in [PROVIDER_TERMS.md](docs/PROVIDER_TERMS.md). This is our reading and not legal advice.
 
@@ -115,13 +115,13 @@ We read the official terms of the providers on 28 December 2026 with this in min
 - **Costs are estimates.** Set a limit at your provider as well. Zorqel's limits cover Brain, not Chat.
 - **Removing secrets is not perfect.** Zorqel skips `.env` files and keys, and removes secrets it recognises before a cloud call.
 - **Small models struggle** with hard coding tasks.
-- **Windows only.** Nothing syncs between PCs.
+- **Windows only.** Nothing syncs between devices.
 - **The built-in model is new.** Of the 86 versions, one has run with Zorqel so far, on one graphics card. Strata is a young project too, and nobody has checked it independently.
-- **Tested by one person** on a laptop with Windows 11 Pro and a PC with Windows 11 Home and an RX 7800 XT, a local model, Google Gemini, OpenAI and DeepSeek. A new Windows without developer tools, Anthropic, Mistral and OpenRouter have not been tried yet.
+- **Tested by one person** on a laptop with Windows 11 Pro and a desktop with Windows 11 Home and an RX 7800 XT, a local model, Google Gemini, OpenAI and DeepSeek. A new Windows without developer tools, Anthropic, Mistral and OpenRouter have not been tried yet.
 
 ## Privacy, security, help
 
-- [Privacy](PRIVACY.md): what stays on your PC, and what goes where
+- [Privacy](PRIVACY.md): what stays on your device, and what goes where
 - [Security](SECURITY.md): how to report a problem privately
 - [Questions, ideas and problems](https://github.com/Zorqel/Zorqel_App/issues): open an issue
 - [Contributing](CONTRIBUTING.md): build it, test it, change it

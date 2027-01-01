@@ -781,3 +781,15 @@ The owner wants the same models and versions as in Strata, without a test first.
 - **The large models** (Flash Next, Hy4, Ling, NemoChonk, DeepSeek) are prepared as Strata's set-up decides, with pictures. Zorqel only changes the context and the settings for answers. Flash Next runs without drafting, because that part would have to be fetched from the makers and converted. Ling is stored in two pieces, which Zorqel puts together.
 - **Only Qwen4 UD-IQ4_XS ran with the real engine.** For all others, the page says so before the installation. If one does not start, the model before goes on.
 - **Left out:** versions without the makers' limits ("uncensored", "abliterated"), the NVFP4 packs of Flash Next, which Strata's set-up does not take from a folder, and Strata's own Compact, Balanced and Ultra for Qwen4.
+
+## D54. Zorqel remembers where the model files are (2027-01-01)
+
+Asked for by the owner, after the example of Strata: a version whose files are on the PC says "Downloaded", and one click loads it.
+
+- **The folders** are in `model-folders.json`, with the settings and not with the engine. So they outlive deleting the engine, a model without its files, and an uninstall that keeps the settings. A folder is remembered when the user chooses it, and when an installation begins.
+- **Whether the files are there** is looked up each time the page opens, by name and size: in the remembered folder, in Zorqel's own folder for the model, and in the remembered folders of other models. Other places are not searched. The checksum is still checked before loading, once for each file as long as it does not change.
+- **The button** says "Load model" when the files are there, and "Download and load" otherwise, with what is still to be downloaded. An installed model whose files are gone says "Files missing".
+- **Deleting:** files that Zorqel downloaded stay its own after the model was deleted without them, and can be deleted later. Files of the user are only read, as before.
+- **The engine is shown with its own number,** such as "Strata engine 0.1.99", and not with the one of the Strata app (0.2.47). The general engine has 0.1.98 for AMD and 0.1.97 for NVIDIA, and only these are accepted.
+- **"Device" instead of "PC"** in the app, the installer and the public documents, as the owner asked. These notes and the texts of earlier versions stay as they were written.
+- **Models that Strata cannot run** (such as Gemma 4) could run with llama.cpp. The owner put this off to a later version.

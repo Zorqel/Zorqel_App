@@ -41,9 +41,9 @@ You can mix models freely. A good start is one local model for the work and one 
 | llama.cpp | `http://127.0.0.1:8080/v1` |
 | LM Studio | `http://127.0.0.1:1234/v1` |
 | Ollama | `http://127.0.0.1:11434/v1` |
-| Another PC at home | `http://192.168.1.20:8080/v1`, with that PC's own address |
+| Another device at home | `http://192.168.1.20:8080/v1`, with that device's own address |
 
-For another PC, the server there must accept connections from the network, and its firewall must allow it. Over `http://`, messages and your key are not encrypted. Zorqel warns about that until you confirm that you reach the server through a VPN.
+For another device, the server there must accept connections from the network, and its firewall must allow it. Over `http://`, messages and your key are not encrypted. Zorqel warns about that until you confirm that you reach the server through a VPN.
 
 If your own server has an address on the internet, for example through a tunnel, choose **I do, on my own hardware** when Zorqel asks who runs it. It then counts as local: no spending limit, no cost, and no question before code goes there. Choose **Someone else** for a service that you do not run.
 
@@ -70,7 +70,7 @@ If your own server has an address on the internet, for example through a tunnel,
 - **System prompt** for this local model, in Chat, in Brain or both. It comes after Zorqel's own instructions and gives no permission. It is kept when the server is off.
 - **Server info** shows what a llama.cpp server says about itself, and which values its last request really used.
 
-Context size, GPU and memory options can only be changed on the PC that runs the server. If your agent context limit is higher than the server's, Zorqel warns you and uses the server's.
+Context size, GPU and memory options can only be changed on the device that runs the server. If your agent context limit is higher than the server's, Zorqel warns you and uses the server's.
 
 ## 3. Chat
 
@@ -113,13 +113,13 @@ Tools let a model do things, such as search the web. Open **Settings > Tools** a
 - **Python** runs in a sandbox: no files, no network, no extra packages. It is meant for calculations, text and data.
 - **Blender** needs the "MCP for Blender" add-on once: `uvx mcp-for-blender install-addon`. Blender must be open. **ComfyUI** must be installed and running.
 - **Turn on only what you need.** Every tool goes along with each message and takes space in the model's context.
-- Your own MCP servers can be added below the list: a program on your PC or a web address.
+- Your own MCP servers can be added below the list: a program on your device or a web address.
 
 Tools work in Chat and in Brain. Online services are not used in local-only projects. In Brain, only the main model can use them, and what they change inside the project folder can be undone like any other change. Changes anywhere else cannot.
 
 ## 5. Brain: the first task
 
-Brain works in a folder on your PC.
+Brain works in a folder on your device.
 
 1. Switch to **Brain** and press **+** next to **Project folders**.
 2. Choose a folder.
@@ -150,9 +150,9 @@ An `AGENTS.md` file in the project is given to the model as information. It cann
 
 In the project settings you can also list single commands that may run while the rest still asks.
 
-Also with "Always allow", Zorqel **still asks** when it notices that a step may delete files, leave the folder, install software on your PC, push code, use the network, change system settings or read secrets. Some things are never possible: reading `.env` files and keys with the read tool, and editing the `.git` folder with the edit tool.
+Also with "Always allow", Zorqel **still asks** when it notices that a step may delete files, leave the folder, install software on your device, push code, use the network, change system settings or read secrets. Some things are never possible: reading `.env` files and keys with the read tool, and editing the `.git` folder with the edit tool.
 
-**Install packages** covers packages for this project from sites such as PyPI and npm. With "Always allow" you can start a task and leave the PC. The packages stay in the project and run only in the sandbox. A harmful package could still send files of the project away while it is installed, so "Ask" is the default. Installing for the whole PC, from another address, or together with a risky step always asks.
+**Install packages** covers packages for this project from sites such as PyPI and npm. With "Always allow" you can start a task and leave the device. The packages stay in the project and run only in the sandbox. A harmful package could still send files of the project away while it is installed, so "Ask" is the default. Installing for the whole device, from another address, or together with a risky step always asks.
 
 **Commands run in the sandbox,** also with "Always allow". What that protects and what not is in [section 16](#16-the-sandbox-and-the-setup).
 
@@ -257,7 +257,7 @@ Costs are estimates from public prices, and very long requests can cost more. Th
 
 - Before a project's code first goes to a cloud provider, Zorqel asks and names it.
 - **Local only** in the project settings blocks every cloud model there.
-- Private addresses, such as another PC at home, count as local.
+- Private addresses, such as another device at home, count as local.
 - Secrets that Zorqel recognises are removed from cloud calls in Brain. This is not perfect.
 
 The full list is in [PRIVACY.md](../PRIVACY.md).
@@ -274,27 +274,27 @@ Every task you start counts, also stopped ones. With few tasks, the percentages 
 
 | Problem | Try this |
 |---|---|
-| "The server could not be reached" | Is the server running? Is the address right, with `/v1` at the end? On another PC: does its firewall allow the connection? |
+| "The server could not be reached" | Is the server running? Is the address right, with `/v1` at the end? On another device: does its firewall allow the connection? |
 | "The provider did not accept the API key" | Copy the key again. Check that it is an API key and that billing is set up. |
 | "No room for this cloud call" | Raise the limit in **Settings > Brain**, or wait until tomorrow. |
 | The model writes tool calls as text, or does nothing | It may not support tools, or the server needs an option for it. An older llama.cpp needs `--jinja`. |
 | The conversation is too long | Start a new task or chat, turn off tools you do not need, or give the server a larger context. |
 | The built-in model does not start | Read the message on **Settings > Models**. Close other programs that use the graphics card, or go back to the last settings that worked. With an AMD card, get the newest driver. |
-| Another device cannot reach the shared model | Is that PC on and awake, and does its Models page say that sharing is on? Did you allow Zorqel when Windows asked about the network? Did the address change? |
+| Another device cannot reach the shared model | Is that device on and awake, and does its Models page say that sharing is on? Did you allow Zorqel when Windows asked about the network? Did the address change? |
 | Something went wrong and you want to report it | Press **Export error logs** at the right side of the task, and add the file to an [issue on GitHub](https://github.com/Zorqel/Zorqel_App/issues). It contains errors only: no messages, file names, code, addresses or keys. **Export** at the top saves the whole task instead, with everything in it. |
 | Every step of a local model takes minutes | Look at the log. "Read before" should be close to "in". If not, the server reads the whole conversation again, for example because several programs share it. |
 | A task is slow to start | A local server may still be loading the model. |
 | A tool does not start | Open it in **Settings > Tools** and read the message. Install Node.js or uv if it asks for one, then restart Zorqel. |
 | A command fails that works in your terminal | It runs in Windows PowerShell in the sandbox, without internet and without your own settings. Commits and pushes are left to you. |
 | "Zorqel cannot run or test anything now" | Open **Settings > Sandbox**. It shows what is missing. Often it is a Windows update. |
-| "OpenCode settings on this PC would change Zorqel's safety rules" | A file in `C:\ProgramData\opencode` or a company policy changes OpenCode. Zorqel does not start tasks then. |
+| "OpenCode settings on this device would change Zorqel's safety rules" | A file in `C:\ProgramData\opencode` or a company policy changes OpenCode. Zorqel does not start tasks then. |
 
 ## 15. Your data: back up, move, remove
 
 Everything is in `%APPDATA%\Zorqel`. Only the built-in model and its engine are in `%LOCALAPPDATA%\Zorqel`, because they are large. You do not have to back them up.
 
 - **Back up:** close Zorqel and copy the folder.
-- **Move to another PC:** chats, tasks and notes move with the folder. Keys do not, because they are encrypted for your Windows account. Enter them again.
+- **Move to another device:** chats, tasks and notes move with the folder. Keys do not, because they are encrypted for your Windows account. Enter them again.
 - **Update:** when there is a new version, a button appears in the sidebar. Zorqel downloads it, checks it, closes, and opens again. Your data stays. You can also look in **Settings > General**, or turn the daily look off.
 - **Remove:** uninstall Zorqel in Windows. It asks before it deletes your data or tools it got for you.
 
@@ -306,7 +306,7 @@ Everything that the model starts runs in a sandbox of Windows, made by Microsoft
 
 **The first time**, Zorqel tells you that this part of Windows sends diagnostic events to Microsoft. Nothing runs before you have read that.
 
-**Python, Node.js and Git:** when a project needs one that is missing, Zorqel offers to get the official version. You see the size first. Zorqel keeps it in its own folder and changes nothing else on your PC.
+**Python, Node.js and Git:** when a project needs one that is missing, Zorqel offers to get the official version. You see the size first. Zorqel keeps it in its own folder and changes nothing else on your device.
 
 **It protects:** files outside the project, your network, your keys, the clipboard, your other programs, and your screen from ordinary screenshots.
 
@@ -330,9 +330,9 @@ This is optional. If you have a server of your own, nothing changes for you.
 
 Open **Settings > Models**. Zorqel looks at your graphics card, its driver, the processor, the memory and the disk, and shows for each version whether it fits.
 
-1. Choose a model and a version in the two menus. Each version has an icon for your PC: a **green check** when it fits on the graphics card, a **yellow mark** when it shares graphics memory and RAM and is slower, a **red cross** when it does not fit. Larger versions are more exact. The icons are an estimate from your graphics card and memory.
-2. Choose where the model goes. The engine always stays on the Windows drive. If you already have exactly the same model files, choose **Use files that I already have**.
-3. Press **Install**. You see the sizes, folders and licences before. The engine is up to 1 GB, a model mostly 10 to 60 GB.
+1. Choose a model and a version in the two menus. Each version has an icon for your device: a **green check** when it fits on the graphics card, a **yellow mark** when it shares graphics memory and RAM and is slower, a **red cross** when it does not fit. Larger versions are more exact. The icons are an estimate from your graphics card and memory.
+2. Choose where the model goes. The engine always stays on the Windows drive. If you already have exactly the same model files, choose **Use files that I already have**. Zorqel remembers the folder. A version whose files are there says **Downloaded**.
+3. Press **Download and load**, or **Load model** when the files are already there. You see the sizes, folders and licences before. The engine is up to 1 GB, a model mostly 10 to 60 GB.
 4. You can pause the download and go on later, also after a restart.
 
 The engine comes first. With an AMD card, it says whether it can use the card before the model is downloaded. At the end, Zorqel tests one answer and one tool call. Then the model is in the lists of Chat and Brain.
@@ -340,22 +340,22 @@ The engine comes first. With an AMD card, it says whether it can use the card be
 - **Memory:** the model leaves the graphics card after 15 minutes without use, and loads again with the next message. That takes about half a minute. You can change the time.
 - **Pictures:** the model sees them in Chat and in Brain. The graphics card reads them, which takes some of its memory. You can turn this off under Load settings.
 - **Load settings:** context, drafting, pictures and more. "Recommended" is a good start. If settings do not fit, one button brings back the last ones that worked.
-- **Speed test:** measures your PC with the settings you use now.
+- **Speed test:** measures your device with the settings you use now.
 - **Monitor:** speed, context, graphics memory, temperature. "Not available" means that the engine does not say it.
-- **More than one model:** you can install several, but only one is loaded at a time. Choose another installed one in the menus and press **Use this model**. Then choose it in Chat and Brain too. Each keeps its own settings.
+- **More than one model:** you can install several, but only one is loaded at a time. Choose another installed one in the menus and press **Load model**. Then choose it in Chat and Brain too. Each keeps its own settings.
 - **Delete** removes one model and the files that Zorqel downloaded for it. With the last one, the engine goes too. Your own files stay.
 
 ## 19. Using that model from another device
 
-**On the PC with the model:** open **Settings > Models**, choose your network under **Share this model**, and press **Turn on sharing**. Windows may ask whether Zorqel may use the network. Allow it for the kind of network you are in, otherwise nobody reaches it. Then copy the address and the key.
+**On the device with the model:** open **Settings > Models**, choose your network under **Share this model**, and press **Turn on sharing**. Windows may ask whether Zorqel may use the network. Allow it for the kind of network you are in, otherwise nobody reaches it. Then copy the address and the key.
 
 **On the other device:** in Zorqel, **Settings > Connections > Add connection > Local or custom server**, with this address and key. Other programs for OpenAI-compatible servers work too.
 
 Other devices reach the model and its monitor, and nothing else: no chats, files, tools or settings.
 
 - While sharing is on, closing the window keeps Zorqel next to the clock. **Quit** there ends it.
-- **Keep this PC awake** and **Start with Windows** are off until you turn them on. A PC that sleeps does not answer.
-- The router can give the PC a new address. Zorqel then says so. Most routers can keep the address the same.
+- **Keep this device awake** and **Start with Windows** are off until you turn them on. A device that sleeps does not answer.
+- The router can give the device a new address. Zorqel then says so. Most routers can keep the address the same.
 
 **In another network.** Zorqel opens no router ports and makes no tunnel. [Tailscale](https://tailscale.com) is the simplest safe way: install it on both devices, and choose it as the network.
 

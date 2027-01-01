@@ -1,8 +1,8 @@
 # Test the first start on a new Windows
 
-This checks what a new user sees: no Python, no Node.js, no Git, and a sandbox that was never used. The person who builds Zorqel could not do it on the development PC, because everything is installed there.
+This checks what a new user sees: no Python, no Node.js, no Git, and a sandbox that was never used. The person who builds Zorqel could not do it on the development device, because everything is installed there.
 
-You need another PC with a new Windows 11, or a virtual machine. **Windows Sandbox does not work for this**, because Zorqel's own sandbox needs a full Windows.
+You need another device with a new Windows 11, or a virtual machine. **Windows Sandbox does not work for this**, because Zorqel's own sandbox needs a full Windows.
 
 ## A. Make the virtual machine (about 45 minutes, mostly waiting)
 
