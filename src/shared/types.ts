@@ -222,9 +222,13 @@ export interface StrataChoice {
   installed: boolean; /** Its installation is not done. */ begun: boolean
   /** All its files are on this device, looked up just now. folder: where an installed one should have them. */
   downloaded: boolean; folder: string | null
+  /** A file that the user added. It is not in the menus. */
+  own: boolean
 }
 /** Everything the user sees before the installation. */
 export interface StrataOffer {
+  /** A file of the user, which nobody checked. */
+  mine: boolean
   level: Level
   /** Somebody ran Zorqel with it on such a card. */
   tested: boolean
@@ -263,6 +267,7 @@ export interface ShareState {
 export type AppEvent =
   | { type: 'share'; state: ShareState }
   | { type: 'strata'; state: StrataState }
+  | { type: 'voice'; state: VoiceState }
   | { type: 'message'; message: Message }
   /** at is where this piece starts, so a piece that arrives twice or late cannot damage the text. */
   | { type: 'delta'; chatId: string; messageId: string; kind: 'text' | 'reasoning'; at: number; text: string }
@@ -303,6 +308,10 @@ export interface ApprovalRequest {
   input: string
 }
 
+/** small: more exact. base: smaller and faster. */
+export type VoiceSize = 'small' | 'base'
+export interface VoiceState { installed: VoiceSize | null; /** Is being downloaded. */ getting: VoiceSize | null; done: number; sizes: Record<VoiceSize, number>; error: string }
+
 // ---- Zorqel Brain ----
 
 /** What the main model may do without asking. Risky steps always ask. */
@@ -322,8 +331,10 @@ export interface BrainProject extends Rules {
   localOnly: boolean
   /** The model that is asked when the main model is stuck. It only gives advice. */
   rescue: string | null
-  /** Web sites from which Zorqel may always get files. */
+  /** Web sites from which Zorqel may always get files, and that commands may reach. */
   sites: string[]
+  /** The sandbox may use the whole internet, but never the home network or this device. Off until the user turns it on. */
+  online: boolean
 }
 
 export interface PlanStep { text: string; status: 'todo' | 'doing' | 'done' }
@@ -402,7 +413,7 @@ export interface Decision {
 }
 
 export type Step = { id: number; at: number } & (
-  | { kind: 'user'; text: string }
+  | { kind: 'user'; text: string; files?: AttachmentInfo[] }
   | { kind: 'text'; text: string }
   | { kind: 'reasoning'; text: string; ms?: number }
   | { kind: 'note'; level: 'info' | 'error'; text: string; detail?: string }

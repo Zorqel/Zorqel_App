@@ -27,6 +27,8 @@ export interface CallRights { modelRef: string; cloud: boolean; anthropic: boole
   note?(callId: string): string | undefined
   /** Pictures that belong to a tool result. Empty for a model that cannot see. */
   pictures?(callId: string): ImagePart[]
+  /** Pictures that the user attached to a message, which names them. */
+  attached?(text: string): ImagePart[]
   /** Tools from the user's tool servers. The engine knows only USE_TOOL, which stands for all of them. */
   tools?: ToolSpec[]
   /** Called for each piece the model writes, with null when a request goes out. */
@@ -156,7 +158,7 @@ export class ModelEndpoint {
     body.messages.forEach((m: any, i: number) => {
       const said = safe(text(m.content))
       if (m.role === 'system' || m.role === 'developer') { if (turns.length) turns.push({ role: 'user', text: said, images: [] }); else system.push(said) }
-      else if (m.role === 'user') { const pictures = images(m.content); if (said.trim() || pictures.length) turns.push({ role: 'user', text: said || 'See the image.', images: pictures }) }
+      else if (m.role === 'user') { const pictures = [...images(m.content), ...(rights.attached?.(text(m.content)) ?? [])]; if (said.trim() || pictures.length) turns.push({ role: 'user', text: said || 'See the image.', images: pictures }) }
       else if (m.role === 'assistant') {
         const calls = (m.tool_calls ?? []).map((c: any) => ({ id: c.id, ...real(c.function.name, valid(c.function.arguments)) }))
         for (const c of calls) names.set(c.id, c.name)

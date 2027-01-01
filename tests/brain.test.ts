@@ -144,24 +144,24 @@ describe('permissions with the real engine', () => {
     expect(p.has('.git/hooks/pre-commit')).toBe(false)
   })
 
-  it('"always" allows every command and stays after the task, but Zorqel still asks before one deletes', async () => {
+  it('"always" allows every command and stays after the task, also one that deletes, but not one that reads keys', async () => {
     const p = project('list', { 'a.txt': 'one\n' })
     const id = start(p.id, shell('echo hi'), shell('echo something else'), shell('rm a.txt'))
     const first = await waiting(id)
     expect(first.ask!.always).toBe('shell')
     brain.reply({ id: first.ask!.id, decision: 'always' })
-    await app.waitFor(() => tools(id).some((t) => t.ask && t.target === 'rm a.txt'), 20_000)
-    const del = tools(id).find((t) => t.ask)!
-    expect(del.ask).toEqual({ id: del.ask!.id, reasons: ['It may delete files or discard changes.'] })
-    expect(tools(id).filter((t) => t.status === 'done').map((t) => t.target)).toEqual(['echo hi', 'echo something else'])
-    brain.reply({ id: del.ask!.id, decision: 'always' }) // A forged answer must not count for the next one.
     await ended(id)
+    expect(tools(id).filter((t) => t.status === 'done').map((t) => t.target)).toEqual(['echo hi', 'echo something else', 'rm a.txt'])
     expect(brain.projects().find((x) => x.id === p.id)).toMatchObject({ edits: 'always', shell: 'always' })
     await brain.undo({ taskId: id, files: null, force: [] })
     expect(p.read('a.txt')).toBe('one\n')
-    const again = start(p.id, shell('rm b.txt'))
-    expect((await waiting(again)).ask!.always).toBeUndefined()
-    await brain.stop(again)
+    const again = start(p.id, shell('type .env')), keys = (await waiting(again)).ask!
+    expect(keys).toEqual({ id: keys.id, reasons: ['It may read passwords or keys.'] })
+    brain.reply({ id: keys.id, decision: 'always' }) // A forged answer must not count for the next one.
+    await ended(again)
+    const third = start(p.id, shell('type .env'))
+    expect((await waiting(third)).ask!.reasons).toEqual(['It may read passwords or keys.'])
+    await brain.stop(third)
   })
 
   it('does not overwrite an edit the user made while deciding', async () => {

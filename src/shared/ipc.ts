@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { ServerInfo } from './setup'
 import { PROVIDER_TYPES } from './types'
-import type { AttachmentInfo, BrainProject, Chat, Connection, FileDiff, McpPreset, McpServer, Message, Model, Panel, Progress, Project, ProjectNote, ResetPreview, SandboxStatus, SearchHit, Settings, SetupState, Monitor, ShareState, StartCheck, Step, StrataChoice, StrataOffer, StrataState, Task, TestResult, UndoResult, UpdateState } from './types'
+import type { AttachmentInfo, BrainProject, Chat, Connection, FileDiff, McpPreset, McpServer, Message, Model, Panel, Progress, Project, ProjectNote, ResetPreview, SandboxStatus, SearchHit, Settings, SetupState, Monitor, ShareState, StartCheck, Step, StrataChoice, StrataOffer, StrataState, Task, TestResult, UndoResult, UpdateState, VoiceState } from './types'
 
 const id = z.string().min(1).max(100)
 const text = z.string().max(4_000_000)
@@ -62,9 +62,16 @@ export const schemas = {
   'chats.retry': z.object({ messageId: id, modelRef: id }),
   'chats.edit': z.object({ messageId: id, text, modelRef: id }),
   'chats.selectVersion': id,
+  'chats.fork': id,
   'chats.stop': id,
   'attachments.add': z.object({ name, mime: z.string().max(200), kind: z.enum(['text', 'pdf', 'image']), text: text.nullable(), data: z.instanceof(Uint8Array).nullable() }),
   'attachments.data': id,
+  'voice.get': z.void(),
+  'voice.install': z.enum(['small', 'base']),
+  'voice.stop': z.void(),
+  'voice.remove': z.void(),
+  /** 16-bit sound, 16,000 values per second, at most five minutes. */
+  'voice.hear': z.instanceof(Uint8Array).refine((d) => d.byteLength <= 9_700_000, 'The recording is too long.'),
   'projects.list': z.void(),
   'projects.save': z.object({ id: id.optional(), name, instructions: z.string().max(200_000) }),
   'projects.remove': id,
@@ -97,15 +104,15 @@ export const schemas = {
   'brain.projects': z.void(),
   'brain.pickFolder': z.void(),
   'brain.addProject': z.object({ folder: z.string().min(1).max(2000), localOnly: z.boolean() }),
-  'brain.updateProject': z.object({ id, name: name.optional(), edits: z.enum(['ask', 'always']).optional(), shell: z.enum(['ask', 'always']).optional(), packages: z.enum(['ask', 'always']).optional(), localOnly: z.boolean().optional(), rescue: id.nullable().optional(), commands: z.array(z.string().trim().min(1).max(4000)).max(200).optional(), sites: z.array(z.string().min(1).max(260)).max(500).optional() }),
+  'brain.updateProject': z.object({ id, name: name.optional(), edits: z.enum(['ask', 'always']).optional(), shell: z.enum(['ask', 'always']).optional(), packages: z.enum(['ask', 'always']).optional(), localOnly: z.boolean().optional(), rescue: id.nullable().optional(), commands: z.array(z.string().trim().min(1).max(4000)).max(200).optional(), sites: z.array(z.string().min(1).max(260)).max(500).optional(), online: z.boolean().optional() }),
   'brain.removeProject': id,
   'brain.check': z.object({ projectId: id, modelRef: id, rescueRef: id.nullable().optional(), plannerRef: id.optional() }),
   'brain.consent': z.object({ projectId: id, connectionId: id }),
   'brain.tasks': z.void(),
   'brain.steps': id,
   /** rescueRef: asked when the main model is stuck. plannerRef: this model splits the task into steps. */
-  'brain.start': z.object({ projectId: id, modelRef: id, rescueRef: id.nullable().optional(), text, plannerRef: id.optional() }),
-  'brain.send': z.object({ taskId: id, modelRef: id, rescueRef: id.nullable().optional(), text }),
+  'brain.start': z.object({ projectId: id, modelRef: id, rescueRef: id.nullable().optional(), text, plannerRef: id.optional(), attachmentIds: z.array(id).max(20).optional() }),
+  'brain.send': z.object({ taskId: id, modelRef: id, rescueRef: id.nullable().optional(), text, attachmentIds: z.array(id).max(20).optional() }),
   'brain.decide': z.object({ taskId: id, id, choice: z.string().min(1).max(40), modelRef: id.optional(), note: z.string().max(4000).optional(), answers: z.array(z.string().max(2000)).max(10).optional() }),
   'brain.panel': id,
   'brain.refreshPanel': id,
@@ -154,6 +161,7 @@ export const schemas = {
   'strata.offer': place,
   'strata.pick': z.object({ reuse: z.boolean(), id: modelName.optional() }),
   /** null: go on with what was chosen before. */
+  'strata.addOwn': z.enum(['folder', 'file']),
   'strata.install': place.nullable(),
   /** Another installed model. */
   'strata.use': modelName,
@@ -212,9 +220,15 @@ export interface Results {
   'chats.retry': void
   'chats.edit': void
   'chats.selectVersion': void
+  'chats.fork': Chat
   'chats.stop': void
   'attachments.add': AttachmentInfo
   'attachments.data': Uint8Array | null
+  'voice.get': VoiceState
+  'voice.install': void
+  'voice.stop': void
+  'voice.remove': void
+  'voice.hear': string
   'projects.list': Project[]
   'projects.save': Project
   'projects.remove': void
@@ -290,6 +304,8 @@ export interface Results {
   'strata.offer': StrataOffer
   /** reuse: the model is already there. */
   'strata.pick': { folder: string; reuse: boolean } | null
+  /** The id of the model, or null when nothing was chosen. */
+  'strata.addOwn': string | null
   'strata.install': void
   'strata.use': void
   'strata.start': void

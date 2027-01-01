@@ -1,7 +1,10 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { agentContext } from '../../shared/setup'
 import type { AppEvent, BrainProject, ChangedFile, Connection, FileDiff, McpServer, Model, Panel, Rules, SandboxStatus, Settings, Speed, StartCheck, Step, Task, TaskType, ToolStep, TroubleRule, UndoResult } from '../../shared/types'
-import { call, formatContext, formatCost, formatCount, formatTime } from './api'
+import { call, formatContext, formatCost, formatCount, formatSize, formatTime } from './api'
+import { Act, Said } from './Actions'
+import { AttachButton, AttachedFiles, useAttachments } from './Attach'
+import { Picture } from './Chat'
 import { NotesDialog, Suggestions, TYPES } from './Learning'
 import { Markdown } from './markdown'
 import { DecisionCard, FinalPanel, HelpPicker, Parts, PHASE, RescuePanel } from './Rescue'
@@ -10,6 +13,7 @@ import { SetupGuard } from './Setup'
 import { Pictures, TryoutPanel } from './Tryout'
 import { formatSpeed, Live, ToolMenu } from './Tools'
 import { Confirm, Dialog, ErrorText, Icon, Mark, useAction } from './ui'
+import { insertAt, VoiceButton } from './Voice'
 
 const rules = (p: Rules) => p.edits === 'always' ? (p.shell === 'always' ? 'It may change files and run commands' : 'It may change files, and asks before commands') : p.shell === 'always' ? 'It may run commands, and asks before changes' : 'It asks before every change and command'
 const STATE: Record<Task['state'], string> = { running: 'Working', waiting: 'Needs your approval', done: 'Finished', stopped: 'Stopped', failed: 'Failed' }
@@ -130,16 +134,18 @@ function ProjectSettings({ project, onClose, reload }: { project: BrainProject; 
   if (removing) return <Confirm title="Remove project" text={`Remove "${project.name}" and its tasks from Zorqel? The files in the folder stay as they are now, and you can no longer undo changes in it.`} action="Remove" onClose={onClose} onYes={() => void run(async () => { await call('brain.removeProject', project.id); await reload(true) })} />
   return (
     <Dialog title="Project settings" wide onClose={onClose}>
-      <form onSubmit={(e) => { e.preventDefault(); void run(async () => { await call('brain.updateProject', { id: p.id, name: p.name, edits: p.edits, shell: p.shell, packages: p.packages, localOnly: p.localOnly, commands: p.commands, sites: p.sites }); await reload(false); onClose() }) }}>
+      <form onSubmit={(e) => { e.preventDefault(); void run(async () => { await call('brain.updateProject', { id: p.id, name: p.name, edits: p.edits, shell: p.shell, packages: p.packages, localOnly: p.localOnly, online: p.online, commands: p.commands, sites: p.sites }); await reload(false); onClose() }) }}>
         <label>Name<input value={p.name} maxLength={200} onChange={(e) => setP({ ...p, name: e.target.value })} /></label>
         <p className="hint mono">{p.folder}</p>
         <div className="grid">{(['edits', 'shell', 'packages'] as const).map((k) => <label key={k}>{{ edits: 'Change files', shell: 'Run commands', packages: 'Install packages' }[k]}<select value={p[k]} onChange={(e) => setP({ ...p, [k]: e.target.value as Rules['edits'] })}><option value="ask">Ask</option><option value="always">Always allow</option></select></label>)}</div>
-        <p className="hint">Zorqel always asks when it notices that a step may delete files, reach outside the folder, install software on your device, push code or use the network. Packages go only into this project and run only in the sandbox, but a harmful one could send files of the project away while it is installed. Zorqel recognises common commands, but it cannot see what a script does.</p>
+        <p className="hint">"Always allow" also covers steps that delete files in this project. Undo brings back most of them, but not large files and folders such as node_modules. Commands run in the sandbox and cannot reach the rest of your device. Zorqel still asks when a step may read passwords or keys. A harmful package could send files of the project away while it is installed.</p>
         {p.shell === 'ask' && <fieldset><legend>Commands that may run without asking</legend>
           {p.commands.length ? <ul className="commands">{p.commands.map((c) => <li key={c}><code>{c}</code><button type="button" className="ghost" aria-label={`Remove ${c}`} onClick={() => setP({ ...p, commands: p.commands.filter((x) => x !== c) })}><Icon name="close" /></button></li>)}</ul> : <p className="hint">None yet. Only an exact match runs without asking.</p>}
           <span className="row nowrap"><input aria-label="Command to add" className="mono" value={command} placeholder="npm test" onChange={(e) => setCommand(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } }} /><button type="button" disabled={!command.trim()} onClick={add}>Add</button></span>
         </fieldset>}
-        {p.sites.length > 0 && <fieldset><legend>Web sites from which Zorqel may always get files</legend><ul className="commands">{p.sites.map((h) => <li key={h}><code>{h}</code><button type="button" className="ghost" aria-label={`Remove ${h}`} onClick={() => setP({ ...p, sites: p.sites.filter((x) => x !== h) })}><Icon name="close" /></button></li>)}</ul></fieldset>}
+        {p.sites.length > 0 && <fieldset><legend>Web sites that are always allowed</legend><ul className="commands">{p.sites.map((h) => <li key={h}><code>{h}</code><button type="button" className="ghost" aria-label={`Remove ${h}`} onClick={() => setP({ ...p, sites: p.sites.filter((x) => x !== h) })}><Icon name="close" /></button></li>)}</ul></fieldset>}
+        <label className="check"><input type="checkbox" checked={p.online} onChange={(e) => setP({ ...p, online: e.target.checked })} />Online: commands, tests and programs in the sandbox may use the internet</label>
+        {p.online && <p className="warn">A harmful package or program could send files of this project away, also .env files, or a picture of your screen. Your home network, your other files and the keys in Zorqel stay closed.</p>}
         <label className="check"><input type="checkbox" checked={p.localOnly} onChange={(e) => setP({ ...p, localOnly: e.target.checked })} />Local only: never send anything from this project to a cloud model</label>
         <ErrorText text={error} />
         <footer><button type="button" className="danger" onClick={() => setRemoving(true)}>Remove project</button><button type="button" onClick={onClose}>Cancel</button><button className="primary" disabled={busy || !p.name.trim()}>Save</button></footer>
@@ -164,6 +170,7 @@ export function BrainView({ brain, connections, models, servers, speeds, setting
   const [sandbox, setSandbox] = useState<SandboxStatus>({ state: 'unknown', reason: '' })
   useEffect(() => { void call('sandbox.status').then(setSandbox, () => {}); return window.zorqel.onEvent((e) => { if (e.type === 'sandbox') setSandbox(e.status) }) }, [])
   const { busy, error, run, setError } = useAction()
+  const seer = models.find((m) => m.id === modelRef), attached = useAttachments(async (work) => { await run(work) }, (f) => (f.kind === 'image' && seer && seer.images !== 'yes' && !settings.brain.eyes ? `${seer.name} is not known to read images. Choose another model, or one for pictures in Settings under Brain.` : null), !project || active(task)), { files } = attached, attachmentIds = files.map((f) => f.id)
   const box = useRef<HTMLTextAreaElement>(null), scroll = useRef<HTMLDivElement>(null), follow = useRef(true)
   const running = active(task)
   const other = brain.tasks.find((t) => active(t) && t.id !== task?.id)
@@ -179,6 +186,9 @@ export function BrainView({ brain, connections, models, servers, speeds, setting
     return () => { old = true }
   }, [project, modelRef, models, rescueRef, plannerRef])
 
+  const into = useCallback((change: (old: string) => string) => { setText(change); setTimeout(() => { const b = box.current; if (b) { b.focus(); b.selectionStart = b.selectionEnd = b.value.length } }) }, [])
+  const quote = useCallback((t: string) => into((old) => (old.trim() ? `${old.trimEnd()}\n\n${t}` : t)), [into]), again = useCallback((t: string) => into(() => t), [into])
+
   const send = (agreed = false) => {
     if (!project || !modelRef || running || busy || !text.trim()) return
     void run(async () => {
@@ -186,9 +196,10 @@ export function BrainView({ brain, connections, models, servers, speeds, setting
       if (found.consents.length && !agreed) { setConsents(found.consents); return }
       for (const c of found.consents) await call('brain.consent', { projectId: project.id, connectionId: c.connectionId })
       follow.current = true
-      if (task) await call('brain.send', { taskId: task.id, modelRef, rescueRef, text })
-      else brain.show((await call('brain.start', { projectId: project.id, modelRef, rescueRef, text, ...(plannerRef ? { plannerRef } : {}) })).id)
+      if (task) await call('brain.send', { taskId: task.id, modelRef, rescueRef, text, attachmentIds })
+      else brain.show((await call('brain.start', { projectId: project.id, modelRef, rescueRef, text, attachmentIds, ...(plannerRef ? { plannerRef } : {}) })).id)
       setText('')
+      attached.clear()
       await brain.reload()
     })
   }
@@ -203,7 +214,7 @@ export function BrainView({ brain, connections, models, servers, speeds, setting
   const asking = steps.filter((s): s is Step & ToolStep => s.kind === 'tool' && !!s.ask)
   const u = task?.usage, model = models.find((m) => m.id === modelRef)
   return (
-    <main className="chat brain">
+    <main className={`chat brain${attached.dragging ? ' dragging' : ''}`} {...attached.drop}>
       <header className="top">
         <h1>{task?.title ?? 'New task'}</h1><span className="tag" title={project.folder}>{project.name}</span>{project.localOnly && <span className="tag allowed">Local only</span>}
         <span className="hint total" title={`Tokens in the main model's last request and reply, and the most it can take.${u && u.input !== null && u.output !== null ? ` The whole task: ${formatCount(u.input)} in, ${formatCount(u.output)} out.` : ''}`}>{[formatContext(task?.context ?? null, model ? agentContext(model) : null), task?.cloud ? (u && u.cost !== null ? `≈ ${formatCost(u.cost)}` : 'cost unknown') : null].filter(Boolean).join(' · ')}</span>
@@ -214,7 +225,7 @@ export function BrainView({ brain, connections, models, servers, speeds, setting
       <div className="work">
         <div className="scroll" ref={scroll} tabIndex={-1} onScroll={(e) => { const s = e.currentTarget; follow.current = s.scrollHeight - s.scrollTop - s.clientHeight < 60 }}>
           {!task ? <div className="welcome"><Mark /><h2>What should be done in {project.name}?</h2><p>{rules(project)}. You can change this under Tools, next to the message box.</p></div>
-            : <ol className="steps" aria-label="Activity">{steps.map((s) => <StepRow key={s.id} step={s} />)}{running && <li><Live modelRef={task.modelRef} speed={speeds[task.id] ?? null} state={task.decision ? 'Waits for your decision' : task.pausing ? 'Pausing after this step' : task.phase && task.phase !== 'working' ? PHASE[task.phase] : undefined} /></li>}</ol>}
+            : <ol className="steps" aria-label="Activity">{steps.map((s, i) => <StepRow key={s.id} step={s} writing={running && i === steps.length - 1} onQuote={quote} onAgain={again} />)}{running && <li><Live modelRef={task.modelRef} speed={speeds[task.id] ?? null} state={task.decision ? 'Waits for your decision' : task.pausing ? 'Pausing after this step' : task.phase && task.phase !== 'working' ? PHASE[task.phase] : undefined} /></li>}</ol>}
         </div>
         {task && (!running || task.plan.length > 0 || task.changes.length > 0 || task.review === 'open' || !!task.rescue || task.parts.length > 0 || !!panel?.rescues.list.length || !!panel?.final || !!panel?.tryout || !!panel?.suggestions.length || !!panel?.troubles.length) && <Results key={task.id} task={task} running={running} panel={panel} />}
       </div>
@@ -226,9 +237,12 @@ export function BrainView({ brain, connections, models, servers, speeds, setting
         <SetupGuard off={sandbox.state === 'off'} />
         {!running && check.warnings.map((w) => <p key={w} className="warn">{w}</p>)}
         <form className="composer" onSubmit={(e) => { e.preventDefault(); send() }}>
+          <AttachedFiles of={attached} />
           <textarea id="composer" ref={box} rows={1} aria-label="Task" placeholder={other ? `"${other.title}" is running. One task can run at a time.` : running ? 'Working. You can write a follow-up when it stops.' : task ? 'Ask for a follow-up' : 'Describe the task, for example: the tests fail, find out why and fix it'} value={text} disabled={!!other || running} onChange={(e) => { setText(e.target.value); setError(null) }}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && (settings.enterSends ? !e.shiftKey : e.ctrlKey)) { e.preventDefault(); send() } }} />
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && (settings.enterSends ? !e.shiftKey : e.ctrlKey)) { e.preventDefault(); send() } }} onPaste={attached.paste} />
           <div className="bar">
+            <AttachButton of={attached} disabled={!!other || running} />
+            <VoiceButton disabled={!!other || running} onError={setError} onText={(t) => insertAt(box, t, setText)} />
             <ModelOptions label="Main model" models={models} connections={connections} value={modelRef ?? ''} onChange={(v) => { if (v) setPicked(v) }} empty="Choose a model" />
             <HelpPicker rescue={rescueRef} onRescue={setRescue} planner={plannerRef} onPlanner={setPlanner} models={models.filter((m) => m.id !== modelRef && (!m.hidden || m.id === rescueRef))} connections={connections} disabled={running} follow={!!task} />
             <ToolMenu servers={servers} scope={task?.id ?? 'new-task'} place="task" project={project} onProject={brain.reload} noTools={false} onOpenSettings={() => onOpenSettings('Tools')} />
@@ -254,9 +268,10 @@ export function BrainView({ brain, connections, models, servers, speeds, setting
 const VERB: Record<string, string> = { read: 'Read', glob: 'Find files', grep: 'Search', edit: 'Edit', write: 'Write', shell: 'Run', report_stuck: 'Says it is stuck', search_notes: 'Look up notes', get_file: 'Get a file', find_pictures: 'Find pictures', start_test: 'Try out', use_test: 'Try', finish_test: 'Result of the test', ask_user: 'Asks you', ask_reviewers: 'Ask the reviewers', answer_findings: 'Answer the design review', confirm_findings: 'Confirm with tests', change_plan: 'Change the plan' }
 const TOOL_STATE: Record<ToolStep['status'], string> = { preparing: 'preparing', waiting: 'needs your approval', running: 'running', done: '', failed: 'failed', denied: 'not allowed', held: 'held back', stopped: 'stopped' }
 
-const StepRow = memo(function StepRow({ step: s }: { step: Step }) {
-  if (s.kind === 'user') return <li className="step user"><div className="plain">{s.text}</div></li>
-  if (s.kind === 'text') return s.text.trim() ? <li className="step"><Markdown text={s.text} /></li> : null
+const StepRow = memo(function StepRow({ step: s, writing, onQuote, onAgain }: { step: Step; /** The model still writes it. */ writing: boolean; onQuote: (text: string) => void; onAgain: (text: string) => void }) {
+  const time = [new Date(s.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })]
+  if (s.kind === 'user') return <li className="step user">{s.files && <ul className="files">{s.files.map((f) => <li key={f.id}>{f.kind === 'image' ? <Picture file={f} /> : <Icon name="file" />}{f.name} <span className="hint">{formatSize(f.size)}</span></li>)}</ul>}<Said text={s.text} onQuote={onQuote} first={<Act icon="retry" name="Use again" hint="Put this text into the message box again" onClick={() => onAgain(s.text)} />} facts={time}><div className="plain">{s.text}</div></Said></li>
+  if (s.kind === 'text') return s.text.trim() ? <li className="step"><Said text={s.text} off={writing} onQuote={onQuote} facts={time}><Markdown text={s.text} /></Said></li> : null
   if (s.kind === 'reasoning') return s.text.trim() ? <li className="step"><details className="reasoning"><summary>{s.ms && s.ms >= 100 ? `Thought for ${formatTime(s.ms)}` : 'Reasoning'}</summary><div>{s.text}</div></details></li> : null
   if (s.kind === 'note') return <li className="step"><div className={s.level === 'error' ? 'error' : 'hint'} role={s.level === 'error' ? 'alert' : undefined}>{s.text}{s.detail && <details><summary>Details</summary><code>{s.detail}</code></details>}</div></li>
   const state = [s.exit ? `exit code ${s.exit}` : TOOL_STATE[s.status], s.ms !== undefined && s.ms >= 1000 ? formatTime(s.ms) : ''].filter(Boolean).join(', ')
@@ -283,12 +298,12 @@ function Approval({ step, project, servers, reload }: { step: ToolStep; project:
   const { busy, error, run } = useAction()
   const ask = step.ask!
   const reply = (decision: 'once' | 'always' | 'deny') => void run(async () => { await call('brain.reply', { id: ask.id, decision, ...(note.trim() ? { note: note.trim() } : {}) }); if (decision === 'always') setTimeout(() => void reload(), 300) })
-  const covers = ask.always === 'edits' ? `all changes to files in ${project.name}, but Zorqel still asks before it deletes one or leaves the folder`
-    : ask.always === 'sites' ? `${step.tool === 'find_pictures' ? 'searching and getting pictures from Wikimedia Commons' : 'getting files from this web site'} in ${project.name}. You can take it back in the project settings`
-    : ask.always === 'packages' ? `packages for ${project.name} from sites such as PyPI and npm. They stay in this project and run only in the sandbox, but a harmful one could send files of the project away`
-    : ask.always === 'shell' ? `all commands in ${project.name}, but Zorqel still asks when it notices that one deletes, installs software on your device, pushes, uses the network or leaves the folder`
-    : `all tools of ${servers.find((s) => s.id === ask.always)?.name ?? 'this server'}, in every chat and task`
   const command = step.tool === 'shell' || step.tool === 'start_test'
+  const covers = ask.always === 'edits' ? `all changes to files in ${project.name}, also deleting. Undo brings them back. Zorqel still asks about files with passwords or keys`
+    : ask.always === 'sites' ? `${step.tool === 'find_pictures' ? 'searching and getting pictures from Wikimedia Commons' : command ? 'these web sites, for commands and files' : 'getting files from this web site'} in ${project.name}. You can take it back in the project settings`
+    : ask.always === 'packages' ? `packages for ${project.name} from sites such as PyPI and npm. They stay in this project and run only in the sandbox, but a harmful one could send files of the project away`
+    : ask.always === 'shell' ? `all commands in ${project.name}, also those that delete files in it. They run in the sandbox and cannot reach the rest of your device. Zorqel still asks when one may read passwords or keys`
+    : `all tools of ${servers.find((s) => s.id === ask.always)?.name ?? 'this server'}, in every chat and task`
   return (
     <section className="approval" aria-label="Approval">
       <h2>{step.tool === 'get_file' ? 'Get this file from the internet?' : step.tool === 'find_pictures' ? 'Search for pictures?' : command ? 'Run this command?' : ['edit', 'write'].includes(step.tool) ? 'Allow this change?' : step.server ? 'Allow this tool?' : 'Allow this?'}</h2>

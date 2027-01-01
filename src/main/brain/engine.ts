@@ -7,6 +7,8 @@ export interface EngineSetup {
   maxOutput: number | null
   /** Commands run in the sandbox, and the model should know its limits. */
   sandboxed: boolean
+  /** Commands may use the internet. */
+  online?: boolean
 }
 
 export type EngineEvent = { session: string } & (

@@ -23,6 +23,8 @@ export class SiteProxy {
   onRefused: () => void = () => {}
   source: Source | null = null
   private allowed: string[] = []
+  /** The user turned the internet on. The home network stays closed, because reach() refuses it. */
+  online = false
   private sockets = new Set<Duplex>()
   private server: Server
 
@@ -52,11 +54,15 @@ export class SiteProxy {
     if (!this.known(q)) { r.writeHead(407, { 'proxy-authenticate': 'Basic realm="Zorqel"' }).end(); return }
     let url: URL
     try { url = new URL(q.url ?? '') } catch { r.writeHead(400).end(); return }
+    if (this.online && url.protocol === 'http:' && siteName(url.hostname)) return this.pass(q, r, url, await this.out(url.hostname, Number(url.port || 80)))
     if (url.protocol !== 'http:' || !HOME.includes(url.hostname)) { this.refuse(url.hostname); r.writeHead(403, { 'content-type': 'text/plain' }).end('Zorqel does not allow this site in the preview.'); return }
     if (this.source?.files) return this.file(this.source.files, url, r)
     const port = Number(url.port || 80)
     if (!this.source?.ports().includes(port)) { r.writeHead(502, { 'content-type': 'text/plain' }).end('No program in the sandbox answers at this address.'); return }
-    const { 'proxy-authorization': _a, 'proxy-connection': _c, ...headers } = q.headers, socket = await this.source.open(port)
+    this.pass(q, r, url, await this.source.open(port))
+  }
+  private pass(q: IncomingMessage, r: ServerResponse, url: URL, socket: Duplex): void {
+    const { 'proxy-authorization': _a, 'proxy-connection': _c, ...headers } = q.headers
     const up = request({ createConnection: () => socket, method: q.method, path: url.pathname + url.search, headers: { ...headers, connection: 'close' } }, (answer) => { r.writeHead(answer.statusCode ?? 502, answer.headers); answer.pipe(r) })
     up.on('error', () => { if (!r.headersSent) r.writeHead(502); r.end(); socket.destroy() })
     r.on('close', () => { up.destroy(); socket.destroy() })
@@ -69,7 +75,7 @@ export class SiteProxy {
     const [, host = '', port = ''] = /^(.*):(\d+)$/.exec(q.url ?? '') ?? []
     let up: Duplex
     if (HOME.includes(host)) { if (!this.source?.ports().includes(Number(port))) throw new Error('Closed.'); up = await this.source.open(Number(port)) }
-    else if (port === '443' && siteAllowed(host, this.allowed)) up = await this.out(host, 443)
+    else if ((port === '443' && siteAllowed(host, this.allowed)) || (this.online && siteName(host))) up = await this.out(host, Number(port))
     else { this.refuse(host); s.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return }
     this.keep(up)
     up.on('close', () => s.destroy())

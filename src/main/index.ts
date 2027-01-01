@@ -24,6 +24,7 @@ import { connectStrata, tightRoom } from './strata/connect'
 import { Strata } from './strata/strata'
 import { FEED, Updater } from './update'
 import { Vault } from './vault'
+import { Voice } from './voice'
 
 const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL
 let window: BrowserWindow | null = null
@@ -88,6 +89,8 @@ async function start(): Promise<void> {
   answerProxyLogins()
   const sandbox = new Sandbox(electronHelper, app.isPackaged ? path.join(process.resourcesPath, 'sandbox') : path.join(app.getAppPath(), 'vendor', 'sandbox'), path.join(data, 'sandbox'), () => sandboxLimits(settings().brain))
   sandbox.onChange = (status) => emit({ type: 'sandbox', status })
+  const voice = new Voice(path.join(large, 'voice'), app.isPackaged ? path.join(process.resourcesPath, 'voice') : path.join(app.getAppPath(), 'vendor', 'voice'), electronHelper, fetch)
+  voice.onChange = (state) => emit({ type: 'voice', state })
   const toolbox = new Toolbox(path.join(data, 'tools'), fetch)
   toolbox.onProgress = (id, done, total) => emit({ type: 'tool', id, done, total })
   sandbox.extra = () => toolbox.paths()
@@ -143,9 +146,16 @@ async function start(): Promise<void> {
     'chats.retry': (p) => chats.retry(p),
     'chats.edit': (p) => chats.edit(p),
     'chats.selectVersion': (p) => chats.selectVersion(p),
+    'chats.fork': (p) => chats.fork(p),
     'chats.stop': (p) => chats.stop(p),
     'attachments.add': (p) => chats.addAttachment(p),
     'attachments.data': (p) => chats.attachmentData(p),
+    'voice.get': () => voice.state(),
+    // It takes long, so the page follows its state and does not wait.
+    'voice.install': (p) => { void voice.install(p).catch(() => {}) },
+    'voice.stop': () => voice.stop(),
+    'voice.remove': () => voice.remove(),
+    'voice.hear': (p) => voice.hear(p),
     'projects.list': () => chats.projects(),
     'projects.save': (p) => chats.saveProject(p),
     'projects.remove': (p) => chats.removeProject(p),
@@ -243,6 +253,11 @@ async function start(): Promise<void> {
     'strata.pick': async ({ reuse, id }) => {
       const folder: string | undefined = standIn?.pick ?? (await dialog.showOpenDialog(window!, { title: reuse ? 'Choose the folder with the model files' : 'Choose where the model goes', properties: ['openDirectory'] })).filePaths[0]
       return folder ? strata.choose(folder, reuse, id) : null
+    },
+    'strata.addOwn': async (kind) => {
+      // One window of Windows cannot offer both files and folders.
+      const file: string | undefined = standIn?.ownFile ?? (await dialog.showOpenDialog(window!, kind === 'folder' ? { title: 'Choose the folder with the model files', properties: ['openDirectory'] } : { title: 'Choose a model file', properties: ['openFile'], filters: [{ name: 'Models', extensions: ['gguf', 'strata'] }] })).filePaths[0]
+      return file ? strata.addOwn(file) : null
     },
     'strata.install': async (p) => {
       free()
@@ -350,7 +365,7 @@ async function start(): Promise<void> {
     event.preventDefault()
     chats.stopAll()
     tray?.destroy()
-    void Promise.race([Promise.all([mcp.stopAll(), brain.dispose(), share.dispose(), strata.dispose()]), new Promise((r) => setTimeout(r, 7000))]).then(() => { updater.dispose(); db.close(); updater.finish(); app.quit() })
+    void Promise.race([Promise.all([mcp.stopAll(), brain.dispose(), share.dispose(), strata.dispose(), voice.dispose()]), new Promise((r) => setTimeout(r, 7000))]).then(() => { updater.dispose(); db.close(); updater.finish(); app.quit() })
   })
   await window.loadURL(devUrl ?? `${APP_ORIGIN}/index.html`)
   mcp.startEnabled()

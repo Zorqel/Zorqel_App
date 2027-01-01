@@ -66,9 +66,11 @@ describe('before new work', () => {
 })
 
 describe('a denial with a reason', () => {
+  // A project where every command asks.
+  const asking = () => { const p = k.project({}); k.brain.updateProject({ id: p.id, shell: 'ask' }); return p }
   const chrome = '& "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" --headless --screenshot=a.png file:///x'
   it('is an order: the same program does not come back in another form, and the model is reminded and asked', async () => {
-    const p = k.project({})
+    const p = asking()
     k.plays(shell(chrome), { tool: 'start_test', args: { command: chrome.replace('--headless', '--headless=new'), checks: ['x'] } } as Play, shell('Start-Process msedge --headless'), write('a.txt', 'x'), say('Done.'), say('I used only my own tools.'))
     const id = start(p.id), t = await waiting(id)
     k.brain.reply({ id: t.ask!.id, decision: 'deny', note: 'Use only the tools you have' })
@@ -84,7 +86,7 @@ describe('a denial with a reason', () => {
 
   it('does not come between a question of the model and the user', async () => {
     k.plays(shell(chrome), say('That is not possible here. Shall I leave it out?'))
-    const id = start(k.project({}).id), t = await waiting(id)
+    const id = start(asking().id), t = await waiting(id)
     k.brain.reply({ id: t.ask!.id, decision: 'deny', note: 'Not with Chrome' })
     await k.ended(id)
     expect([k.task(id).state, k.toMain().length]).toEqual(['done', 2])

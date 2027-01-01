@@ -4,7 +4,7 @@ import { homedir, totalmem } from 'node:os'
 import path from 'node:path'
 import type { SandboxLimits, SandboxStatus } from '../../shared/types'
 import { insideFolder } from '../brain/policy'
-import { Gate, PACKAGE_SITES } from './gate'
+import { Gate, NOT_PUBLIC, PACKAGE_SITES } from './gate'
 import { findTools } from './tools'
 
 /** Microsoft's MXC, checked before the first use so only the tested version runs. Source: docs/DECISIONS.md, D30 and D31. */
@@ -29,6 +29,8 @@ export interface Spec {
   command: string
   /** Sites it may reach, by name. None: no network at all. */
   sites?: readonly string[]
+  /** The whole internet, but not the home network and not this device. */
+  online?: boolean
   /** No time limit when it is 0. */
   ms?: number
   /** Starts it through the relay, which passes websites out without a network. */
@@ -36,6 +38,12 @@ export interface Spec {
 }
 export interface Outcome { /** null when it was ended. */ exit: number | null; output: string; timedOut: boolean; /** Sites it wanted and did not get. */ refused: string[] }
 export interface Program { write(data: Uint8Array): void; /** Freezes a tested program with a window, or lets it go on. */ pause(on: boolean): void; stop(): Promise<void>; done: Promise<{ code: number | null; timedOut: boolean; refused: string[] }> }
+
+/**
+ * Windows lets everything out except to these addresses: the home network, and what is not on the open internet. A test server in the sandbox can still be reached from inside.
+ * hostLoopback closes the programs on this device, so the addresses of this device are not in the list.
+ */
+export const ONLINE = { egress: { default: 'allow', deny: [{ to: NOT_PUBLIC.map((cidr) => ({ cidr })) }] }, ingress: { default: 'deny', hostLoopback: 'deny' } }
 
 /** The sandbox itself did not work. The command did not run. */
 export class SandboxError extends Error {}
@@ -121,7 +129,7 @@ export class Sandbox {
 
   /** Starts a program. Resolves when it runs, and throws a SandboxError when it could not start in the sandbox. */
   async start(spec: Spec, data: (from: 'out' | 'err', data: Uint8Array) => void, relay?: { begin(write: Program['write']): void; ports(open: number[]): void }): Promise<Program> {
-    const box = this.box(spec.project), limits = this.limits(), gate = spec.sites?.length ? new Gate(spec.sites) : null
+    const box = this.box(spec.project), limits = this.limits(), gate = spec.sites?.length && !spec.online ? new Gate(spec.sites) : null
     for (const d of ['tmp', 'home/AppData/Roaming', 'home/AppData/Local']) mkdirSync(path.join(box, d), { recursive: true })
     const proxy = gate ? await gate.start() : null, request = this.request(spec, box, proxy), helper = this.launch(path.join(this.files, 'helper.mjs'))
     let settle!: (r: { code: number | null; timedOut: boolean; refused: string[] }) => void, over = false
@@ -170,10 +178,10 @@ export class Sandbox {
         ...(insideFolder(homedir(), spec.folder) || tools.path.some((t) => existsSync(path.join(t, 'node.exe')) && insideFolder(homedir(), t)) ? { NODE_OPTIONS: '--preserve-symlinks --preserve-symlinks-main' } : {}),
         ...tkinter(tools.path),
         // Without a network, trying again only costs time.
-        ...(proxy ? { NODE_USE_ENV_PROXY: '1' } : { PIP_RETRIES: '0', npm_config_fetch_retries: '0' })
+        ...(proxy ? { NODE_USE_ENV_PROXY: '1' } : spec.online ? {} : { PIP_RETRIES: '0', npm_config_fetch_retries: '0' })
       },
       filesystem: { readwritePaths: [spec.folder, box], readonlyPaths: [...tools.read, relay, ...gitFolders(spec.folder)] },
-      network: proxy ? { egress: { default: 'deny' }, ingress: { default: 'allow', hostLoopback: 'allow' }, runtimeConfig: { networkProxy: proxy } } : { egress: { default: 'deny' }, ingress: { default: 'deny', hostLoopback: 'deny' } },
+      network: proxy ? { egress: { default: 'deny' }, ingress: { default: 'allow', hostLoopback: 'allow' }, runtimeConfig: { networkProxy: proxy } } : spec.online ? ONLINE : { egress: { default: 'deny' }, ingress: { default: 'deny', hostLoopback: 'deny' } },
       ui: { disable: false, clipboard: 'none', allowInputInjection: false },
       containment: { type: 'processcontainer' },
       ...(spec.ms === 0 ? {} : { timeoutMs: spec.ms ?? this.limits().minutes * 60_000 })

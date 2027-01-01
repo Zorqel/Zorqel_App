@@ -114,6 +114,25 @@ for h, p in [('127.0.0.1', ${port}), ('${lan}', ${port}), ('1.1.1.1', 443)]:
   } finally { server.close() }
 })
 
+test.concurrent('with the internet on, programs reach web sites and their own test server, but not the home network and not this device', async () => {
+  const server = createServer((_q, r) => r.end('LOCAL')), lan = Object.values(networkInterfaces()).flat().find((i) => i?.family === 'IPv4' && !i.internal)?.address ?? '192.168.0.1'
+  await new Promise<void>((r) => server.listen(0, '0.0.0.0', r))
+  const { port } = server.address() as { port: number }, gateway = lan.replace(/\d+$/, '1')
+  put('on.mjs', `import { createServer } from 'node:http'
+import { connect } from 'node:net'
+const to = (name, host, port) => new Promise((r) => { const s = connect(port, host); const end = (t) => { console.log(name, t); s.destroy(); r() }; s.setTimeout(3000, () => end('closed')); s.on('connect', () => end('OPEN')).on('error', () => end('closed')) })
+const own = createServer((_q, r) => r.end('hi')).listen(0, '127.0.0.1', async () => {
+  console.log('own', await (await fetch('http://127.0.0.1:' + own.address().port)).text())
+  console.log('web', (await fetch('https://example.com')).status)
+  await to('direct', 'example.com', 443); await to('device', '127.0.0.1', ${port}); await to('lan', '${lan}', ${port}); await to('router', '${gateway}', 80); await to('router-dns', '${gateway}', 53)
+  process.exit()
+})`)
+  try {
+    const r = await run('node on.mjs', { online: true })
+    expect(r.output.trim().split(/\r?\n/)).toEqual(['own hi', 'web 200', 'direct OPEN', 'device closed', 'lan closed', 'router closed', 'router-dns closed'])
+  } finally { server.close() }
+})
+
 test.concurrent('limits for time, memory and processes hold, and stop ends every process', async () => {
   put('hog.py', 'b = []\ntry:\n    for i in range(400): b.append(bytearray(10485760))\n    print("ALL")\nexcept MemoryError: print("stopped")')
   put('many.py', 'import subprocess, sys\np = []\ntry:\n    for i in range(90): p.append(subprocess.Popen([sys.executable, "-c", "import time; time.sleep(20)"]))\n    print("ALL")\nexcept OSError: print("stopped", len(p) < 45)')

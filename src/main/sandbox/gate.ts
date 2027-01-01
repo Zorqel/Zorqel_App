@@ -5,9 +5,13 @@ import { BlockList, connect, isIP, type AddressInfo, type Socket } from 'node:ne
 /** Where the usual package managers get their packages. */
 export const PACKAGE_SITES = ['registry.npmjs.org', 'registry.yarnpkg.com', 'pypi.org', 'files.pythonhosted.org', 'api.nuget.org', 'crates.io', 'index.crates.io', 'static.crates.io', 'proxy.golang.org', 'sum.golang.org', 'repo.maven.apache.org', 'rubygems.org', 'repo.packagist.org']
 
+const V4 = [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 4], ['240.0.0.0', 4]] as const
+const V6 = [['::', 127], ['64:ff9b::', 96], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8], ['2002::', 16]] as const
 const PRIVATE = new BlockList()
-for (const [net, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 4], ['240.0.0.0', 4]] as const) PRIVATE.addSubnet(net, bits, 'ipv4')
-for (const [net, bits] of [['::', 127], ['64:ff9b::', 96], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8], ['2002::', 16]] as const) PRIVATE.addSubnet(net, bits, 'ipv6')
+for (const [net, bits] of V4) PRIVATE.addSubnet(net, bits, 'ipv4')
+for (const [net, bits] of V6) PRIVATE.addSubnet(net, bits, 'ipv6')
+/** All of them as Windows wants them, without this device itself. */
+export const NOT_PUBLIC = [...V4, ...V6].filter(([net]) => net !== '127.0.0.0' && net !== '::').map(([net, bits]) => `${net}/${bits}`)
 
 /** This device, the home network, and everything else that is not on the open internet. */
 export function isPrivate(address: string): boolean {

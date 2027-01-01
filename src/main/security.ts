@@ -60,8 +60,9 @@ export function secureSession(session: Session, rendererDir: string, devUrl: str
     const url = new URL(details.url)
     callback({ cancel: !(allowed.includes(url.protocol) || (devUrl !== undefined && url.host === new URL(devUrl).host)) })
   })
-  session.setPermissionRequestHandler((_contents, permission, callback) => callback(permission === 'clipboard-sanitized-write'))
-  session.setPermissionCheckHandler((_contents, permission) => permission === 'clipboard-sanitized-write')
+  // Only Zorqel's own page may use the microphone, and never a camera. A preview has another address, so it is refused.
+  session.setPermissionRequestHandler((_contents, permission, callback, details) => callback(permission === 'clipboard-sanitized-write' || (permission === 'media' && details.isMainFrame && isAppUrl(details.requestingUrl, devUrl) && 'mediaTypes' in details && details.mediaTypes?.join() === 'audio')))
+  session.setPermissionCheckHandler((_contents, permission, origin, details) => permission === 'clipboard-sanitized-write' || (permission === 'media' && details.mediaType === 'audio' && isAppUrl(origin, devUrl)))
   session.setDevicePermissionHandler(() => false)
   session.on('will-download', (event) => event.preventDefault())
 }

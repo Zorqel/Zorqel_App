@@ -10,7 +10,7 @@ export function Notice({ onDone }: { onDone: (state: SetupState | null) => void 
   const { busy, error, run } = useAction()
   return (
     <Dialog title="Before Zorqel tests its first work" onClose={() => onDone(null)}>
-      <p>Zorqel runs commands and tries out finished programs in a sandbox: a closed room on your device. What runs there reaches only the project folder, and the internet only when you allow it. That protects you well, but not perfectly.</p>
+      <p>Zorqel runs commands and tries out finished programs in a sandbox: a closed room on your device. What runs there reaches only the project folder, and the internet only when you allow it: once for a web site, or with the Online switch under Tools in Brain. That protects you well, but not perfectly.</p>
       <p>The sandbox is made by Microsoft. <strong>It tells Microsoft when it was started and ended, the kind of error, the exit code and how long it ran.</strong> It does not send commands, file names or output. This cannot be turned off. Zorqel itself collects nothing.</p>
       <p className="hint">Without the sandbox, chats work as always. In Brain a model can then write files, but nothing runs and nothing is tested.</p>
       <ErrorText text={error} />

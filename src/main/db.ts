@@ -285,7 +285,9 @@ export const MIGRATIONS: string[] = [
   // Packages for the project got a permission of their own.
   "ALTER TABLE projects ADD COLUMN packages TEXT NOT NULL DEFAULT 'ask';",
   // The clean test in Windows Sandbox was removed.
-  "DELETE FROM settings WHERE key = 'clean';"
+  "DELETE FROM settings WHERE key = 'clean';",
+  // The user may open the internet for the commands of a project.
+  'ALTER TABLE projects ADD COLUMN online INTEGER NOT NULL DEFAULT 0;'
 ]
 
 export type Row = Record<string, any>

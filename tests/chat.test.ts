@@ -63,6 +63,23 @@ describe('replies', () => {
     app.chats.selectVersion(user!.versions[0]!)
     expect(app.chats.messages(chat).map((m) => m.text)).toEqual(['question', 'Reply to: question'])
   })
+  it('continues in a new chat from any reply, and the old one stays as it is', async () => {
+    const ref = await local(), chat = newChat(), file = app.chats.addAttachment({ name: 'a.txt', mime: 'text/plain', kind: 'text', text: 'the file', data: null }).id
+    app.chats.send({ chatId: chat, text: 'one', attachmentIds: [file], modelRef: ref })
+    await app.waitFor(() => !app.chats.isRunning(chat))
+    await app.say(chat, ref, 'two')
+    const before = app.chats.messages(chat), next = app.chats.fork(before[1]!.id)
+    expect(next).toMatchObject({ title: 'one (continued)', modelRef: ref })
+    expect(app.chats.messages(next.id).map((m) => [m.role, m.text, m.attachments.map((x) => x.name)])).toEqual([['user', 'one', ['a.txt']], ['assistant', before[1]!.text, []]])
+    await app.say(next.id, ref, 'three')
+    expect(JSON.stringify(requests().at(-1)!.body.messages)).toMatch(/the file[\s\S]*one[\s\S]*three/)
+    expect(JSON.stringify(requests().at(-1)!.body.messages)).not.toContain('two')
+    expect(app.chats.messages(chat)).toEqual(before)
+    // Each has files of its own, so deleting one chat takes nothing from the other.
+    app.chats.remove(chat)
+    expect(app.chats.messages(next.id)[0]!.attachments).toHaveLength(1)
+    expect(app.chats.fork(app.chats.messages(next.id)[1]!.id).title).toBe('one (continued)')
+  })
   it('switches model in the middle of a conversation', async () => {
     const a = await local(), b = await app.connect(fake.url, 'claude-opus-5-6', 'anthropic', KEY), chat = newChat()
     await app.say(chat, a, 'one')

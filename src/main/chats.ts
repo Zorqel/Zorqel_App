@@ -130,6 +130,26 @@ export class Chats {
     this.reply(old.chat_id, id, input.modelRef)
   }
 
+  /** A new chat with everything up to this message. The old one stays as it is. */
+  fork(messageId: string): Chat {
+    const last = this.row(messageId)
+    this.assertIdle(last.chat_id)
+    const from = this.chat(last.chat_id), rows: Row[] = [], now = Date.now(), id = randomUUID()
+    for (let r: Row | undefined = last; r; r = r.parent_id ? this.db.get('SELECT * FROM messages WHERE id = ?', r.parent_id) : undefined) rows.unshift(r)
+    this.db.transaction(() => {
+      this.db.run('INSERT INTO chats VALUES (?, ?, ?, ?, 0, NULL, ?, ?)', id, `${from.title.replace(/ \(continued\)$/, '').slice(0, 180)} (continued)`, from.projectId, from.modelRef, now, now)
+      let parent: string | null = null
+      for (const r of rows) {
+        const next: string = randomUUID()
+        this.db.run('INSERT INTO messages (id, chat_id, parent_id, role, text, reasoning, tools, wire, model_ref, model_label, status, error, usage, timing, created_at) SELECT ?, ?, ?, role, text, reasoning, tools, wire, model_ref, model_label, status, error, usage, timing, created_at FROM messages WHERE id = ?', next, id, parent, r.id)
+        for (const a of this.db.all('SELECT id FROM attachments WHERE message_id = ? ORDER BY created_at, rowid', r.id)) this.db.run('INSERT INTO attachments SELECT ?, ?, name, kind, mime, size, text, data, created_at FROM attachments WHERE id = ?', randomUUID(), next, a.id)
+        parent = next
+      }
+      this.db.run('UPDATE chats SET leaf_id = ? WHERE id = ?', parent, id)
+    })
+    return this.chat(id)
+  }
+
   selectVersion(messageId: string): void {
     const m = this.row(messageId)
     this.assertIdle(m.chat_id)

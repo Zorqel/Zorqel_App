@@ -55,7 +55,12 @@ const RISKS: [RegExp, string][] = [
   [/(^|[\s"'/\\=])\.env\b(?!\.(example|sample|template))|\bid_(rsa|ed25519|ecdsa)\b|\.(pem|pfx|p12|key)\b|\.(npmrc|netrc|git-credentials)\b/i, 'It may read passwords or keys.']
 ]
 
-const INSTALLS = 'It may install software.'
+const INSTALLS = 'It may install software.', PUSHES = RISKS[2]![1], SECRETS = RISKS[6]![1]
+/**
+ * What is left to ask about when the user always allows commands. In the sandbox a command reaches only the project, and never the rest of the device.
+ * Passwords and keys would go to the model, and with the internet on, something could be published.
+ */
+const stillAsks = (reason: string, rules: Rules, online: boolean): boolean => reason === SECRETS || (reason === PUSHES && online) || (reason === INSTALLS && rules.packages !== 'always')
 /** Package managers that put things into the project's own folders, and whose sites the sandbox knows. */
 const FOR_PROJECT = /^(npm|pnpm|yarn|bun)(\.cmd)?\s+(i|in|install|ci|add)\b|^yarn\s*$|^(\S*[\\/])?pip3?(\.exe)?\s+install\b|^(\S*[\\/])?(python3?|py)(\.exe)?\s+(-\d\S*\s+)?-m\s+pip\s+install\b|^uv\s+(add|sync|pip\s+install)\b|^poetry\s+(add|install)\b|^cargo\s+(add|update)\b|^go\s+get\b|^(bundle|composer)\s+(install|require|add)\b|^dotnet\s+(add|restore)\b/i
 const VENV = /^(\S*[\\/])?(python3?|py)(\.exe)?\s+(-\d\S*\s+)?-m\s+venv\s+[\w.\\/:-]+$/i
@@ -89,7 +94,7 @@ export function reachesOutside(command: string, cwd: string, folder: string): bo
 }
 
 /** The single place that decides what the main model may do without asking. Anything not recognised is refused. */
-export function decide(r: ToolRequest, folder: string, rules: Rules, sandboxed = false): Decision {
+export function decide(r: ToolRequest, folder: string, rules: Rules, sandboxed = false, online = false): Decision {
   const target = (p: unknown) => path.resolve(folder, typeof p === 'string' && p ? p : '.')
   const inside = (p: unknown) => insideFolder(folder, target(p))
   const deny = (message: string): Decision => ({ effect: 'deny', reasons: [], message })
@@ -109,18 +114,21 @@ export function decide(r: ToolRequest, folder: string, rules: Rules, sandboxed =
     if (paths.some((p) => /(^|[\\/])\.git([\\/]|$)/i.test(p) || /(^|[\\/])\.git([\\/]|$)/i.test(resolved(p)))) return deny('The .git folder must not be edited. Undo cannot protect it.')
     if (paths.some((p) => path.basename(p).includes(':'))) return deny('This file name is not allowed.')
     if (sandboxed && !paths.every((p) => insideFolder(folder, p))) return deny(closed)
-    if (!r.files?.length) return { effect: 'ask', reasons: ['The change could not be shown in advance.'] }
+    // Undo brings back a deleted file and the version before a change, so the permission covers these too.
+    const free = rules.edits === 'always' && paths.every((p) => insideFolder(folder, p))
+    if (!r.files?.length) return free && !paths.some(isSecretFile) ? { effect: 'allow', reasons: [] } : { effect: 'ask', reasons: ['The change could not be shown in advance.'] }
     if (r.files.some((f) => f.patch.split('\n').some((l) => l.startsWith('+') && l.includes(REMOVED)))) return deny(`Part of this file was hidden from you and shown as "${REMOVED}". Writing that text would destroy the real value. Make a smaller edit that leaves that line alone.`)
     const reasons = [
       ...(paths.every((p) => insideFolder(folder, p)) ? [] : [outside]),
-      ...(r.files.some((f) => f.status === 'deleted') ? ['It deletes a file.'] : []),
+      ...(!free && r.files.some((f) => f.status === 'deleted') ? ['It deletes a file.'] : []),
       ...(paths.some(isSecretFile) ? ['This file usually holds passwords or keys.'] : [])
     ]
     return { effect: reasons.length || rules.edits === 'ask' ? 'ask' : 'allow', reasons }
   }
   if (r.tool === 'shell' && r.action === 'shell' && typeof r.input.command === 'string') {
     if (r.input.background) return deny('Background commands are not available. Run a command that finishes on its own, or ask the user to start the server.')
-    const reasons = [...(r.outside || !inside(r.input.workdir) || reachesOutside(r.input.command, target(r.input.workdir), folder) ? [outside] : []), ...commandRisks(r.input.command)]
+    let reasons = [...(r.outside || !inside(r.input.workdir) || reachesOutside(r.input.command, target(r.input.workdir), folder) ? [outside] : []), ...commandRisks(r.input.command)]
+    if (sandboxed && rules.shell === 'always') reasons = reasons.filter((x) => stillAsks(x, rules, online))
     const packages = sandboxed && reasons.join() === INSTALLS && onlyForProject(r.input.command)
     if (packages && rules.packages === 'always') reasons.length = 0
     // Nothing but the installation, so the permission for packages is enough.

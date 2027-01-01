@@ -68,10 +68,10 @@ export class Trial {
   /** What the clicks of this call met, so a miss is not taken for a broken button. */
   private hits: string[] = []
 
-  private constructor(private sandbox: Sandbox, private newPage: NewPage | null, private project: { id: string; folder: string }, readonly command: string) {}
+  private constructor(private sandbox: Sandbox, private newPage: NewPage | null, private project: { id: string; folder: string }, readonly command: string, private online = false) { this.proxy.online = online }
 
-  static async start(sandbox: Sandbox, newPage: NewPage | null, project: { id: string; folder: string }, command: string, signal: AbortSignal): Promise<{ trial: Trial; report: Report }> {
-    const t = new Trial(sandbox, newPage, project, command.trim())
+  static async start(sandbox: Sandbox, newPage: NewPage | null, project: { id: string; folder: string }, command: string, signal: AbortSignal, online = false): Promise<{ trial: Trial; report: Report }> {
+    const t = new Trial(sandbox, newPage, project, command.trim(), online)
     try { await t.begin(signal); const report = await t.report([await t.shot()]); await t.hold(true); return { trial: t, report } } catch (e) { await t.stop(); throw e }
   }
 
@@ -88,7 +88,7 @@ export class Trial {
     }
     let relay!: Relay
     const add = (text: string) => { this.log = (this.log + text.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')).slice(-200_000) }
-    this.program = await this.sandbox.start({ project: this.project.id, folder: this.project.folder, command: this.command, ms: 1_200_000, relay: true, ...(installs(this.command) ? { sites: PACKAGE_SITES } : {}) },
+    this.program = await this.sandbox.start({ project: this.project.id, folder: this.project.folder, command: this.command, ms: 1_200_000, relay: true, ...(this.online ? { online: true } : installs(this.command) ? { sites: PACKAGE_SITES } : {}) },
       (from, data) => { if (from === 'out') relay.receive(data); else add(new TextDecoder().decode(data)) },
       { begin: (write) => { this.relay = relay = new Relay(write); relay.onLog = add }, ports: (p) => { this.ports = p } })
     void this.program.done.then(({ code }) => { this.ended = { code }; relay.close(); if (code && !this.stopping) this.note(`The program ended with exit code ${code}.`) })

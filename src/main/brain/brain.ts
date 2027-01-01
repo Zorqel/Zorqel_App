@@ -7,7 +7,7 @@ import type { Payload } from '../../shared/ipc'
 import { BRAIN_DEFAULTS } from '../../shared/brain'
 import { isExposed } from '../../shared/network'
 import { agentContext, limitWarning } from '../../shared/setup'
-import type { AppEvent, BrainProject, BrainSettings, Decision, FileDiff, FinalCheck, FinalClaim, Panel, Permission, PlanStep, ProjectNote, Question, RescuePhase, Rules, Speed, StartCheck, Step, Task, TaskPart, ToolId, ToolStep, UndoResult, Usage } from '../../shared/types'
+import type { AppEvent, AttachmentInfo, BrainProject, BrainSettings, Decision, FileDiff, FinalCheck, FinalClaim, Panel, Permission, PlanStep, ProjectNote, Question, RescuePhase, Rules, Speed, StartCheck, Step, Task, TaskPart, ToolId, ToolStep, UndoResult, Usage } from '../../shared/types'
 import type { Connections } from '../connections'
 import type { Db, Row } from '../db'
 import type { Gateway } from '../gateway'
@@ -36,6 +36,7 @@ import { removeSecrets } from './redact'
 import { toolsIn, type Toolbox } from '../setup/toolbox'
 import { askFinal, askOnce, buildReport, compose, data, realFailure, relevantCode, RESCUE_MS, restart, shortPatch, type Attempt, type CodePart } from './rescue'
 import { isCheck, isTestRun, readRun, sameRun } from './runs'
+import { TaskFiles } from './files'
 import { isVisible, judge, readActions, TRY, Tryouts } from './tryouts'
 import { better, scoreOf, TroubleDetector, unknownPackages, unsupportedClaims, type Score, type Trouble } from './trouble'
 
@@ -45,6 +46,8 @@ interface Order { from: 'choice' | 'denied'; text: string }
 type Answer = { choice: 'once' | 'always' | 'deny'; note?: string }
 interface Call { step: number; tool: string; input: Record<string, unknown>; outside: boolean; /** Set while this call may be changing files. */ release?: () => void; names?: string[]; /** When it began to run. */ began?: number; /** The tool server said it went wrong. */ broken?: boolean; /** What the command gave, and what Zorqel has to say about it. */ ran?: { exit: number | null; output: string; hint: string } }
 interface Run {
+  /** What the model was told about the internet. */
+  online: boolean
   task: string; project: string; folder: string; session: string | null; checkpoint: Checkpoint | null
   modelRef: string; abort: AbortController; ended: boolean; finish: () => void; finished: Promise<void>
   calls: Map<string, Call>; streams: Map<string, number>; live: Map<number, Step>; saved: Map<number, number>
@@ -125,6 +128,7 @@ export class Brain {
   private blobs: BlobStore
   readonly learning: Learning
   readonly tryouts: Tryouts
+  private attachments: TaskFiles
   /** Sites the user allowed for downloads, by task, and pictures that a search found. */
   private sites = new Map<string, Set<string>>()
   private pictures = new Map<string, FoundPicture>()
@@ -138,6 +142,7 @@ export class Brain {
 
   constructor(private db: Db, private connections: Connections, gateway: Gateway, private engine: AgentEngine, private data: string, private emit: (event: AppEvent) => void, private limits: Limits = LIMITS, private settings: () => BrainSettings = () => BRAIN_DEFAULTS, private mcp: McpManager | null = null, private sandbox: Sandbox | null = null, private newPage: NewPage | null = null, private get: Get = httpsGet, private toolbox: Toolbox | null = null) {
     this.tryouts = new Tryouts(db, path.join(data, 'pictures'))
+    this.attachments = new TaskFiles(db)
     this.here = mcp?.here ?? new HereAccess()
     this.budget = new Budget(db, settings)
     this.learning = new Learning(db, () => settings().noteTokens)
@@ -206,7 +211,7 @@ export class Brain {
 
   updateProject(input: Payload<'brain.updateProject'>): BrainProject {
     const p = { ...this.project(input.id), ...Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined)) } as BrainProject
-    this.db.run('UPDATE projects SET name = ?, edits = ?, shell = ?, packages = ?, commands = ?, local_only = ?, rescue = ?, sites = ? WHERE id = ?', p.name, p.edits, p.shell, p.packages, JSON.stringify([...new Set(p.commands)]), p.localOnly ? 1 : 0, p.rescue, JSON.stringify([...new Set(p.sites)]), p.id)
+    this.db.run('UPDATE projects SET name = ?, edits = ?, shell = ?, packages = ?, commands = ?, local_only = ?, rescue = ?, sites = ?, online = ? WHERE id = ?', p.name, p.edits, p.shell, p.packages, JSON.stringify([...new Set(p.commands)]), p.localOnly ? 1 : 0, p.rescue, JSON.stringify([...new Set(p.sites)]), p.online ? 1 : 0, p.id)
     return this.project(input.id)
   }
 
@@ -252,6 +257,7 @@ export class Brain {
     const rule = (k: OwnRule) => (this.permitted(run, k) ? 'always' as const : 'ask' as const)
     return { edits: rule('edits'), shell: rule('shell'), packages: rule('packages'), commands: this.project(run.project).commands }
   }
+  private online(run: Run): boolean { return this.project(run.project).online }
   private permitted(run: Run, group: string): boolean {
     return isOwnRule(group) ? this.here.has(run.task, group) || this.project(run.project)[group] === 'always' : !!this.mcp?.isAllowed(group, run.task)
   }
@@ -282,7 +288,7 @@ export class Brain {
       id, project.id, first.length > 70 ? `${first.slice(0, 67)}…` : first, input.modelRef, this.connections.model(input.modelRef).name, now, now, this.rescuer(project.id, input.rescueRef), guessType(input.text))
     if (input.plannerRef) this.db.run('UPDATE tasks SET planner = ? WHERE id = ?', JSON.stringify({ ref: input.plannerRef, label: this.connections.model(input.plannerRef).name }), id)
     this.here.adopt('new-task', id)
-    this.launch(id, project, input.modelRef, input.text)
+    this.launch(id, project, input.modelRef, input.text, this.attachments.take(id, input.attachmentIds))
     return this.task(id)
   }
 
@@ -292,7 +298,7 @@ export class Brain {
     const overlap = this.db.all("SELECT t.id, t.title, p.folder FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.review = 'open' AND t.id != ?", t.id).find((o) => insideFolder(o.folder, project.folder) || insideFolder(project.folder, o.folder))
     if (overlap) throw new Error(`"${overlap.title}" still has changes in this folder. Accept or undo them first.`)
     this.db.run('UPDATE tasks SET model_ref = ?, model_label = ?, rescue = ? WHERE id = ?', input.modelRef, this.connections.model(input.modelRef).name, this.rescuer(project.id, input.rescueRef), t.id)
-    this.launch(t.id, project, input.modelRef, input.text)
+    this.launch(t.id, project, input.modelRef, input.text, this.attachments.take(t.id, input.attachmentIds))
   }
 
   async stop(id: string): Promise<void> {
@@ -350,7 +356,7 @@ export class Brain {
     const t = this.task(id), project = this.project(t.projectId), p = this.panel(id), time = (at: number) => new Date(at).toLocaleTimeString('sv'), block = (s: string) => { const f = '`'.repeat(Math.max(3, ...[...s.matchAll(/`+/g)].map((m) => m[0].length + 1))); return `${f}\n${s.trim()}\n${f}` }
     const lines = [`# ${t.title}`, '', `Exported from Zorqel on ${new Date().toLocaleString('sv')}. Secrets that Zorqel recognises are removed.`, '', `- Project: ${project.name}`, `- Main model: ${t.modelLabel}`, `- Rescue model: ${t.rescue?.label ?? 'none'}`, `- State: ${t.state}${p.verified ? `, ${p.verified.ok ? 'verified' : 'not verified'}: ${p.verified.reason}` : ''}`, ...t.changes.map((c) => `- ${c.file}: ${c.status}, +${c.additions} -${c.deletions}`), '']
     for (const s of this.steps(id)) {
-      if (s.kind === 'user') lines.push(`## You, ${time(s.at)}`, '', s.text, '')
+      if (s.kind === 'user') lines.push(`## You, ${time(s.at)}`, '', ...(s.files?.length ? [`Attachments: ${s.files.map((f) => f.name).join(', ')}`, ''] : []), s.text, '')
       else if (s.kind === 'text') { if (s.text.trim()) lines.push(`**Model, ${time(s.at)}**`, '', s.text, '') }
       else if (s.kind === 'reasoning') { if (s.text.trim()) lines.push(`<details><summary>Thinking, ${time(s.at)}${s.ms ? `, ${Math.round(s.ms / 1000)} s` : ''}</summary>`, '', block(clip(s.text)), '', '</details>', '') }
       else if (s.kind === 'note') lines.push(`> Zorqel, ${time(s.at)}: ${s.text.replace(/\n/g, '\n> ')}${s.detail ? `\n> ${s.detail.replace(/\n/g, '\n> ')}` : ''}`, '')
@@ -429,6 +435,7 @@ export class Brain {
     rmSync(this.file(id), { force: true })
     this.db.run('DELETE FROM tasks WHERE id = ?', id)
     this.tryouts.remove(id)
+    this.attachments.remove(id)
     this.sites.delete(id)
     await this.sweep()
     // The engine keeps its own copy of the conversation, so that is removed too.
@@ -450,7 +457,7 @@ export class Brain {
   /** For commands that Zorqel runs itself in a copy, after the user said yes to them. */
   private async inCopy(run: Run, folder: string, command: string, signal: AbortSignal, ms = this.commandMs): Promise<Outcome> {
     if (!(await this.sandboxed())) throw new Error(`Nothing can run now. ${this.sandbox?.status.reason ?? ''}`)
-    return this.sandbox!.run({ project: run.project, folder, command: tidyCommand(command), ms }, signal)
+    return this.sandbox!.run({ project: run.project, folder, command: tidyCommand(command), ms, online: this.online(run) }, signal)
   }
 
   /** The user said no. The same program does not come back in another form, and a reason is an order for the whole task. */
@@ -499,12 +506,15 @@ export class Brain {
     const over = () => run.ended || signal.aborted
     let shown = 0
     const live = (output: string) => { if (Date.now() - shown < 400 || over()) return; shown = Date.now(); this.setStep(run, call, { output: output.slice(-20_000) }) }
-    const allowed = installs(command) ? [...sites, ...PACKAGE_SITES] : sites
+    const online = this.online(run), allowed = installs(command) ? [...sites, ...PACKAGE_SITES] : sites, offline = !allowed.length && !online
+    // The model was told something else at the start of the task.
+    const turned = online === run.online ? [] : [online ? 'The user turned the internet on. Commands and tests can use it from now on.' : 'The user turned the internet off. Only package sites can be reached when you install packages, and sites that the user allows.']
+    run.online = online
     const missing = await this.bring(run, call, command)
     if (over()) return false
     if (missing) { await this.refuse(run, e, this.failStep(run, call, missing)); return false }
     let result: Outcome
-    try { result = await this.sandbox!.run({ project: run.project, folder: run.folder, cwd, command, sites: allowed, ms }, signal, live) } catch (error) {
+    try { result = await this.sandbox!.run({ project: run.project, folder: run.folder, cwd, command, sites: allowed, online, ms }, signal, live) } catch (error) {
       if (over()) return false
       // It never runs in the user's Windows instead.
       await this.refuse(run, e, this.failStep(run, call, `The command did not run, because the test room failed: ${(error as Error).message} Do not repeat it more than once. Tell the user about it if it stays like this.`))
@@ -512,10 +522,12 @@ export class Brain {
     }
     if (over()) return false
     const { exit, output, timedOut, refused } = result, hints = [
+      ...turned,
       ...(timedOut ? [`Stopped by Zorqel after ${ms / 60_000} minutes.`] : []),
       ...(refused.length ? [`The sandbox did not let this command reach ${refused.join(', ')}. If the task needs it, run the command again with internet: ${JSON.stringify(refused.map(siteName).filter(Boolean))}. The user is asked.`]
-        : exit !== 0 && !allowed.length && NO_PACKAGE.test(output) ? ['The package sites are closed for this command, because it does not look like an installation. Install what is missing with a command of its own, such as python -m pip install <name>. The user is asked, and then the package sites are open.']
-        : exit !== 0 && !allowed.length && NO_NETWORK.test(output) ? ['There is no internet in the sandbox. If the task needs a web site, run the command again and name it in the internet field. The user is asked.'] : []),
+        : exit !== 0 && offline && NO_PACKAGE.test(output) ? ['The package sites are closed for this command, because it does not look like an installation. Install what is missing with a command of its own, such as python -m pip install <name>. The user is asked, and then the package sites are open.']
+        : exit !== 0 && online && NO_NETWORK.test(output) ? ['The internet is on, but the home network and other programs on this device cannot be reached from the sandbox.']
+        : exit !== 0 && offline && NO_NETWORK.test(output) ? ['There is no internet in the sandbox. If the task needs a web site, run the command again and name it in the internet field. The user is asked.'] : []),
       ...(WANTS_KEY.test(output) ? ['The program asked for a key or some text, and nobody can type here. Give it what it needs in the command, or try a program with a window with start_test.'] : []),
       ...(exit !== 0 && NO_ACCESS.test(output) ? ['The sandbox allows writing only in the project folder and a temporary folder, and .git is read-only. If this program cannot work like that, do not look for a way around it. Tell the user what to do by hand.'] : [])
     ]
@@ -548,13 +560,14 @@ export class Brain {
     return project
   }
 
-  private launch(id: string, project: BrainProject, modelRef: string, text: string): void {
+  private launch(id: string, project: BrainProject, modelRef: string, text: string, files: AttachmentInfo[] = []): void {
     let finish = () => {}
     const finished = new Promise<void>((r) => { finish = r })
     const notes: string[] = [], open: ToolStep[] = []
     for (const s of this.steps(id).reverse()) { if (s.kind === 'user') break; if (s.kind === 'note' && s.text.startsWith(UNDONE)) notes.unshift(s.text); if (s.kind === 'tool' && s.ran && s.status === 'stopped') open.unshift(s) }
     const unfinished = this.thoughts(id, modelRef)
     const run: Run = {
+      online: project.online,
       task: id, project: project.id, folder: project.folder, session: null, checkpoint: null, modelRef, abort: new AbortController(), ended: false, finish, finished,
       calls: new Map(), streams: new Map(), live: new Map(), saved: new Map(), asks: new Map(), error: null, lock: Promise.resolve(),
       detector: new TroubleDetector(this.settings), watch: null, idle: false, trouble: null, interrupt: null, pausing: Promise.resolve(), eased: false, stopNote: null, phase: 'working', tried: [], edits: [], failing: null, last: new Map(), best: new Map(), problem: null, solved: [], finalDone: false, again: new Map(), asked: text, from: '',
@@ -575,10 +588,11 @@ export class Brain {
       else if (run.endThinking && run.detector.thought >= this.settings().thinkingPart) void this.nextPart(run)
     }, 1000)
     this.run = run
-    this.addStep(id, { kind: 'user', text })
+    this.addStep(id, { kind: 'user', text, ...(files.length ? { files } : {}) })
     this.setState(id, 'running')
     void (async () => {
       const t = this.row(id)
+      let given = text
       const stopped = () => { if (run.abort.signal.aborted) throw new Stopped() }
       const reopened = t.review === 'open' && existsSync(this.file(id))
       run.checkpoint = await this.store(() => (reopened ? this.open(id) : Checkpoint.create(this.file(id), project.folder, this.blobs, this.limits)))
@@ -592,6 +606,8 @@ export class Brain {
       await this.connections.readContext(modelRef)
       stopped()
       if (!(await this.sandboxed())) this.addStep(id, { kind: 'note', level: 'error', text: `Zorqel cannot run anything now, because its test room is not available. ${this.sandbox?.status.reason ?? ''} The model can still write files.` })
+      if (files.length) given = [this.attachments.forModel(id, files, this.fileRoom(modelRef), await this.described(run, files)), text].join('\n\n')
+      stopped()
       await this.startEngine(modelRef)
       stopped()
       const { session, fresh } = await this.engine.open(project.folder, t.session_id, t.title)
@@ -600,7 +616,7 @@ export class Brain {
       this.db.run('UPDATE tasks SET session_id = ? WHERE id = ?', session, id)
       stopped()
       // Only for a new task. In a follow-up the user talks to the model directly.
-      if (!t.session_id && !(await this.clarify(run, text))) return
+      if (!t.session_id && !(await this.clarify(run, given))) return
       stopped()
       const kinds = this.settings().notes ? this.learning.overview(project) : ''
       run.notes = kinds !== ''
@@ -609,19 +625,21 @@ export class Brain {
       if (t.planner !== 'null' && !run.parts.length) return this.plan(run)
       const lessons = this.recall(run, text)
       const parts = [lessons, kinds ? `This project has notes from earlier work: ${kinds}. Look some up with search_notes when they could help, for example after an error.` : '', fresh ? projectNotes(project.folder) : '', notes.length ? `Since your last reply, the user undid some of your changes. ${notes.join('. ')}. Read files again before editing them.` : '',
-        open.length ? `The work was interrupted while these steps ran, so they may be finished, half done or not done: ${open.map((s) => `${s.tool} ${s.target}`).join(' · ').slice(0, 2000)}. Look at the current state first. Do not simply run them again.` : '', unfinished, text, t.session_id ? '' : this.orderText(id)]
+        open.length ? `The work was interrupted while these steps ran, so they may be finished, half done or not done: ${open.map((s) => `${s.tool} ${s.target}`).join(' · ').slice(0, 2000)}. Look at the current state first. Do not simply run them again.` : '', unfinished, given, t.session_id ? '' : this.orderText(id)]
       await this.engine.send(session, parts.filter(Boolean).join('\n\n'))
     })().catch((error: Error) => { this.queue = this.queue.then(() => this.end(error instanceof Stopped ? 'stopped' : 'failed', error.message)) })
   }
 
   private async startEngine(modelRef: string): Promise<void> {
     const model = this.connections.model(modelRef)
-    await this.engine.start({ endpoint: await this.endpoint.start(), contextSize: agentContext(model), maxOutput: model.setup.maxTokens ?? model.maxOutput, sandboxed: await this.sandboxed() })
+    await this.engine.start({ endpoint: await this.endpoint.start(), contextSize: agentContext(model), maxOutput: model.setup.maxTokens ?? model.maxOutput, sandboxed: await this.sandboxed(), online: !!this.run?.online })
   }
 
   /** Everything the user wrote in this task. */
   /** Only what the user wrote. Questions of a model may speak of tests without anybody asking for one. */
-  private words(task: string): string { return this.steps(task).flatMap((s) => (s.kind === 'user' ? [s.text] : [])).join('\n\n') }
+  private words(task: string): string { const room = this.fileRoom(this.row(task).model_ref); return this.steps(task).flatMap((s) => (s.kind === 'user' ? [s.files?.length ? `${this.attachments.forModel(task, s.files, room)}\n\n${s.text}` : s.text] : [])).join('\n\n') }
+  /** Letters of attached files that go to a model. About a quarter of what it can take. */
+  private fileRoom(modelRef: string): number { let context: number | null = null; try { context = agentContext(this.connections.model(modelRef)) } catch { /* The model is gone. */ } return Math.min(120_000, Math.max(8000, context ?? 60_000)) }
   private goal(task: string): string { return [this.words(task), this.orderText(task)].filter(Boolean).join('\n\n') }
 
   // ---- what the user decides ----
@@ -682,6 +700,7 @@ export class Brain {
         if (!grant.model.contextLive) void this.connections.readContext(run.modelRef).catch(() => {})
       },
       tools: this.served(run.project),
+      attached: (said) => (this.connections.model(run.modelRef).images === 'yes' ? this.attachments.pictures(run.task, said) : []),
       pictures: (call) => (this.connections.model(run.modelRef).images === 'yes' ? this.tryouts.of(run.task, call) : []),
       progress: (e) => { if (e) run.detector.beat(e.text.length); else run.detector.rest(); const s = e ? run.meter.add(e.type, e.text) : run.meter.start(); if (s) this.speed(run, s) },
       failed: (error) => { run.error = error },
@@ -1185,7 +1204,7 @@ export class Brain {
   private async missingTests(run: Run): Promise<{ text: string; command: string; output: string; again: boolean; none?: boolean } | null> {
     // A question to the user is not a claim, and neither is it one when the user did not want the command to run.
     if (/\?\s*$/.test(run.said.trim()) || this.steps(run.task).some((s) => s.kind === 'tool' && s.status === 'denied' && s.tool === 'shell' && isCheck(s.target) && run.live.has(s.id))) return null
-    const changes = await run.checkpoint!.changes(), goal = this.words(run.task), asked = /\b(unit |integration )?(tests?|pytest|vitest|jest)\b/i.test(goal)
+    const changes = await run.checkpoint!.changes(), goal = this.steps(run.task).flatMap((s) => (s.kind === 'user' ? [s.text] : [])).join('\n\n'), asked = /\b(unit |integration )?(tests?|pytest|vitest|jest)\b/i.test(goal)
     // A question about earlier work changes nothing, so it needs no tests. The user may also not want any.
     if (/\b(do not|don'?t|no need to)\s+(run|write|add|use)\b[^.\n]{0,30}\btests?\b|\bwithout (running |any )?tests\b|\bno tests?\b/i.test(goal)) return null
     const code = run.checkpoint!.digest() !== run.from && changes.some((c) => !/\.(md|txt|rst|png|jpe?g|gif|svg|ico|csv|log)$/i.test(c.file)), wanted = /\b(fix|write|add|make|run)\b[^?\n]*\btests?\b|\btests?\b[^?\n]*\b(fix|pass|green)\b/i.test(run.asked) && !/\?\s*$/.test(run.asked.trim())
@@ -1372,7 +1391,7 @@ export class Brain {
     try {
       if (await run.checkpoint!.observe('user')) run.detector.changed(run.checkpoint!.digest())
       run.checkpoint!.settle(false)
-      const { exit, output } = await this.sandbox!.run({ project: run.project, folder: run.folder, command: tidyCommand(command), ms: this.commandMs }, run.abort.signal)
+      const { exit, output } = await this.sandbox!.run({ project: run.project, folder: run.folder, command: tidyCommand(command), ms: this.commandMs, online: this.online(run) }, run.abort.signal)
       await run.checkpoint!.observe('agent')
       run.checkpoint!.settle(true)
       await this.refresh(run.task, run.checkpoint!)
@@ -1605,9 +1624,9 @@ export class Brain {
     const shell = call.tool === 'shell', sandboxed = await this.sandboxed()
     if (over()) return
     const group = tool ? tool.serverId : editing ? 'edits' : call.tool === 'shell' ? 'shell' : undefined
-    const rules = this.rulesOf(run)
+    const rules = this.rulesOf(run), online = this.online(run), request = { action: e.action, resources: e.resources, tool: call.tool, input: call.input, files: e.files, outside: call.outside }
     const decision: ReturnType<typeof decide> = tool ? { effect: this.permitted(run, tool.serverId) ? 'allow' : 'ask', reasons: [] }
-      : decide({ action: e.action, resources: e.resources, tool: call.tool, input: call.input, files: e.files, outside: call.outside }, run.folder, rules, sandboxed)
+      : decide(request, run.folder, rules, sandboxed, online)
     if (decision.effect === 'deny') return refuse(decision.message!)
     const sites = shell && Array.isArray(call.input.internet) ? call.input.internet.map(siteName) : []
     if (sites.includes(null)) return refuse('In the internet field, name public web sites like this: ["api.github.com"]. This device and the home network cannot be reached.')
@@ -1615,7 +1634,8 @@ export class Brain {
     if (shell && !sandboxed) return refuse(`Nothing can run now, because Zorqel's test room is not available. ${this.sandbox?.status.reason ?? ''} Write the files, and tell the user what is still to be tested.`)
     const before = shell ? this.again(run, String(call.input.command)) : null
     if (before) return refuse(before)
-    const more = shell && sites.some((s) => !PACKAGE_SITES.includes(s!)) ? [`It wants to reach these web sites: ${sites.join(', ')}.`] : []
+    const open = new Set([...PACKAGE_SITES, ...this.project(run.project).sites, ...(this.sites.get(run.task) ?? [])])
+    const more = shell && !online && sites.some((s) => !open.has(s!)) ? [`It wants to reach these web sites: ${sites.join(', ')}.`] : []
     if (more.length) { decision.effect = 'ask'; decision.reasons = [...decision.reasons, ...more] }
     // Such an edit cannot work, so there is nothing for the user to decide. The model gets the reason instead.
     const wrong = call.tool === 'edit' && !e.files?.length && !call.outside ? editMiss(run.folder, call.input) : null
@@ -1635,12 +1655,14 @@ export class Brain {
 
     if (decision.effect === 'ask') {
       // Another reason may have come after the first look, such as a web site.
-      const always = !decision.reasons.length ? group : decision.packages && decision.reasons.length === 1 ? 'packages' : undefined
+      const covered = (k: OwnRule) => !tool && decide(request, run.folder, { ...rules, [k]: 'always' }, sandboxed, online).effect === 'allow'
+      const always = more.length ? (decision.reasons.length === 1 && this.permitted(run, 'shell') ? 'sites' : undefined) : !decision.reasons.length ? group : changes && run.unsure.has(again) ? undefined : decision.packages && decision.reasons.length === 1 ? 'packages' : isOwnRule(group ?? '') && covered(group as OwnRule) ? group : undefined
       const old = names && (await Promise.all(names.map((n) => run.checkpoint!.version(n))))
-      const answer = await this.question(run, call, e.id, decision.reasons, always)
+      const answer = await this.question(run, call, e.id, decision.reasons, always, always === 'sites' ? sites as string[] : undefined)
       if (over()) return
       if (answer.choice === 'deny') return refuse(this.denied(run, shell ? String(call.input.command) : '', answer.note))
-      if (answer.choice === 'always' && always) {
+      if (more.length) this.allowSites(run, sites as string[], answer.choice === 'always')
+      else if (answer.choice === 'always' && always) {
         if (isOwnRule(always)) this.permit(always, 'always', run.task, project.id); else this.mcp!.permit(always, 'always', run.task)
         this.recheck()
       }
@@ -1747,7 +1769,7 @@ export class Brain {
       const words = text(input.words).slice(0, 200)
       if (!words) return refuse('Say what the picture should show.')
       wanted = PICTURE_SITES
-      if (!sites.has(PICTURE_SITES[0]!) && !(await ask([`Zorqel would search Wikimedia Commons for free pictures. The site sees the search words, now and for the rest of this task, and Zorqel may get pictures from there.`], 'sites'))) return
+      if (!this.online(run) && !sites.has(PICTURE_SITES[0]!) && !(await ask([`Zorqel would search Wikimedia Commons for free pictures. The site sees the search words, now and for the rest of this task, and Zorqel may get pictures from there.`], 'sites'))) return
       for (const s of PICTURE_SITES) sites.add(s)
       call.began = Date.now()
       this.setStep(run, call, { status: 'running', ask: undefined })
@@ -1759,13 +1781,13 @@ export class Brain {
     }
 
     if (call.tool === 'get_file') {
-      const url = text(input.url), file = path.resolve(run.folder, text(input.path) || '.'), name = path.relative(run.folder, file).replaceAll('\\', '/')
+      const url = text(input.url), mine = this.attachments.named(run.task, url), file = path.resolve(run.folder, text(input.path) || '.'), name = path.relative(run.folder, file).replaceAll('\\', '/')
       const no = !insideFolder(run.folder, file) || !name || /(^|\/)\.git(\/|$)/i.test(name) || path.basename(name).includes(':') ? 'Save it inside the project folder.' : isSecretFile(file) ? 'This name is not allowed.' : refuses(file, Buffer.from('x'))?.startsWith('Zorqel gets only') ? refuses(file, Buffer.from('x')) : null
       if (no) return refuse(no)
       const exists = existsSync(file), edits = this.permitted(run, 'edits')
       let host = ''
       try { host = new URL(url).hostname } catch { /* download says what is wrong. */ }
-      const reasons = [...(host && !sites.has(host) ? [`Zorqel would download this file from ${host}. You are asked once for each site in a task.`] : []), ...(exists ? ['It replaces a file.'] : [])]
+      const reasons = [...(host && !this.online(run) && !sites.has(host) ? [`Zorqel would download this file from ${host}. You are asked once for each site in a task.`] : []), ...(exists && !edits ? ['It replaces a file.'] : [])]
       wanted = host ? [host] : []
       if ((reasons.length || !edits) && !(await ask(reasons, exists ? undefined : reasons.length ? 'sites' : 'edits'))) return
       if (host) sites.add(host)
@@ -1773,13 +1795,15 @@ export class Brain {
       call.began = Date.now()
       this.setStep(run, call, { status: 'running', ask: undefined })
       try {
-        const got = await download(this.get, url, async (h) => { if (sites.has(h)) return true; const a = await this.question(run, call, e.id, [`The address leads on to ${h}. Zorqel would download the file from there.`], 'sites', [h]); if (over() || a.choice === 'deny') return false; this.allowSites(run, [h], a.choice === 'always'); asked.push(h); return true }, signal)
+        if (/^attachment:/i.test(url) && !mine) return answer('There is no attached picture with this name. Use the exact name from the message of the user.', {}, true)
+        const got = mine ? { body: mine, from: '' } : await download(this.get, url, async (h) => { if (sites.has(h) || this.online(run)) return true; const a = await this.question(run, call, e.id, [`The address leads on to ${h}. Zorqel would download the file from there.`], 'sites', [h]); if (over() || a.choice === 'deny') return false; this.allowSites(run, [h], a.choice === 'always'); asked.push(h); return true }, signal)
         if (over()) return
         const wrong = 'refused' in got ? got.refused : refuses(file, got.body)
         if (wrong || 'refused' in got) return answer(`The file was not saved. ${wrong}`, {}, true)
-        if (!(await begin([name, SOURCES]))) return
+        if (!(await begin(mine ? [name] : [name, SOURCES]))) return
         mkdirSync(path.dirname(file), { recursive: true })
         writeFileSync(file, got.body)
+        if (mine) { run.detector.attempted = true; return answer(`Saved the attached picture as ${name} (${Math.max(1, Math.round(got.body.length / 1024))} KB).`) }
         const list = path.join(run.folder, SOURCES), known = this.pictures.get(url)
         writeFileSync(list, addSource(existsSync(list) ? readFileSync(list, 'utf8') : '', name, got.from, known))
         run.detector.attempted = true
@@ -1796,7 +1820,7 @@ export class Brain {
       if (before) return refuse(before)
       if (!checks.length) return refuse('Add the list of checks: what the task asks for that can be seen or tried.')
       if (!isPage(command)) {
-        const d = decide({ action: 'shell', resources: [], tool: 'shell', input: { command }, files: null, outside: false }, run.folder, this.rulesOf(run), true)
+        const d = decide({ action: 'shell', resources: [], tool: 'shell', input: { command }, files: null, outside: false }, run.folder, this.rulesOf(run), true, this.online(run))
         if (d.effect === 'deny') return refuse(d.message!)
         if (d.effect === 'ask' && !(await ask(d.reasons, d.packages ? 'packages' : d.reasons.length ? undefined : 'shell'))) return
       }
@@ -1811,7 +1835,7 @@ export class Brain {
       if (tight?.stop) return answer(`The test was not started. ${tight.text} Do not try it again now. Finish the files, and tell the user what is still to be tested.`, {}, true)
       const id = this.tryouts.begin(run.task, command, checks)
       try {
-        const { trial, report } = await Trial.start(this.sandbox!, this.newPage, { id: run.project, folder: run.folder }, command, signal)
+        const { trial, report } = await Trial.start(this.sandbox!, this.newPage, { id: run.project, folder: run.folder }, command, signal, this.online(run))
         if (over()) { await trial.stop(); return }
         run.trial = { it: trial, id, files: this.seen(run) }
         const shown = await this.show(run, call, e.call, report)
@@ -1844,6 +1868,22 @@ export class Brain {
     this.tryouts.finish(id, checks, found, files)
     const open = checks.filter((c) => c.result === 'not_met')
     return answer([`${checks.map((c, i) => `${i + 1}. ${c.text}: ${c.result.replace('_', ' ')}${c.proof ? `. ${c.proof}` : ''}`).join('\n')}`, found.length ? `Zorqel measured these problems itself:\n${found.map((f) => `- ${f}`).join('\n')}` : '', open.length || found.length ? 'Fix this, and then try it out again with start_test.' : 'The test is finished.'].filter(Boolean).join('\n\n'))
+  }
+
+  /** What another model sees in attached pictures, when the main model cannot see them. */
+  private async described(run: Run, files: AttachmentInfo[]): Promise<string> {
+    const pictures = files.filter((f) => f.kind === 'image'), main = this.connections.model(run.modelRef)
+    if (!pictures.length || main.images === 'yes') return ''
+    const ref = this.eyes(run.modelRef), blind = (why: string) => { this.addStep(run.task, { kind: 'note', level: 'error', text: `${main.name} does not see the attached ${pictures.length === 1 ? 'picture' : 'pictures'}. ${why}` }); return 'You cannot see these pictures, and nobody described them. Say so if the task needs it. You can still save them in the project.' }
+    if (!ref) return blind('Choose a model that can read images, or one for pictures in Settings under Brain.')
+    try {
+      let said = ''
+      for await (const x of this.calls.stream(this.caller(run, 'eyes', ref), {
+        system: 'You look at pictures that a user attached to a task, for a developer who cannot see them. Describe exactly what can be seen: what it is, layout, all texts word for word, colours and sizes. Do not guess what cannot be seen. At most 300 words for each picture.',
+        tools: [], maxTokens: 4000, turns: [{ role: 'user', text: pictures.map((f, i) => `Picture ${i + 1}: ${f.name}`).join('\n'), images: pictures.flatMap((f) => this.attachments.image(run.task, f.id)) }]
+      }, AbortSignal.any([run.abort.signal, AbortSignal.timeout(180_000)]))) if (x.type === 'text') said += x.text
+      return `You cannot see pictures, so ${this.connections.model(ref).name} looked at them and says:\n${said.trim().slice(0, 6000)}`
+    } catch (error) { if (run.abort.signal.aborted) throw new Stopped(); return blind(`The model chosen for that could not be asked: ${explain(error)}`) }
   }
 
   /** Keeps the pictures of a test, and lets a model look at them when the main model cannot. */
@@ -2072,7 +2112,7 @@ const clip = (text: string): string => (text.length > 60_000 ? `${text.slice(0, 
 /** Permissions of a project. All others belong to a tool server. */
 export type OwnRule = 'edits' | 'shell' | 'packages'
 export const isOwnRule = (group: string): group is OwnRule => ['edits', 'shell', 'packages'].includes(group)
-const toProject = (r: Row): BrainProject => ({ id: r.id, name: r.name, folder: r.folder, edits: r.edits, shell: r.shell, packages: r.packages, commands: JSON.parse(r.commands), localOnly: !!r.local_only, rescue: r.rescue, sites: JSON.parse(r.sites) })
+const toProject = (r: Row): BrainProject => ({ id: r.id, name: r.name, folder: r.folder, edits: r.edits, shell: r.shell, packages: r.packages, commands: JSON.parse(r.commands), localOnly: !!r.local_only, rescue: r.rescue, sites: JSON.parse(r.sites), online: !!r.online })
 
 function object(text: unknown): Record<string, unknown> | undefined { try { const v = JSON.parse(String(text)); return v && typeof v === 'object' && !Array.isArray(v) ? v : undefined } catch { return undefined } }
 /** Tools that Zorqel answers itself. */

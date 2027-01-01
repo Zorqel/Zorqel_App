@@ -22,7 +22,7 @@ export const RULES: Rule[] = [
   ...['*.env', '*.pem', '*.pfx', '*.p12'].map((r) => rule('deny', 'read', r)), rule('deny', 'edit', '.git/*'), rule('deny', 'edit', '*/.git/*')
 ]
 
-const system = (sandboxed: boolean): string => `You are the coding agent in Zorqel, a desktop app on the user's Windows device. You work in one project folder.
+const system = (sandboxed: boolean, online = false): string => `You are the coding agent in Zorqel, a desktop app on the user's Windows device. You work in one project folder.
 
 How to work:
 1. Look at the files that matter before changing anything.
@@ -60,8 +60,9 @@ Try out what can be seen:
 
 Commands run in a sandbox:
 - They can read and write only this project and a temporary folder. The .git folder is read-only, so commits and other changes there are for the user.
-- There is no internet, except the package sites when you install packages. Install them for this project only, with npm install or a .venv, never globally.
-- If a command needs another web site, name it in the internet field, for example ["api.github.com"]. The user is asked. The home network and other programs on this device cannot be reached.
+${online ? `- The user turned the internet on, so commands, tests and programs can use it. The internet field is not needed. The home network and other programs on this device cannot be reached.
+- Install packages for this project only, with npm install or a .venv, never globally. Do not send files of the project anywhere, unless the task asks for it.` : `- There is no internet, except the package sites when you install packages. Install them for this project only, with npm install or a .venv, never globally.
+- If a command needs another web site, name it in the internet field, for example ["api.github.com"]. The user is asked. The home network and other programs on this device cannot be reached.`}
 - If a program cannot work in the sandbox, do not look for a way around it. Tell the user what to do by hand.` : ''}`
 
 /** Runs inside OpenCode. Adds the plan tool, replaces the command tool with one that Zorqel answers, and hides secrets from searches. */
@@ -205,7 +206,7 @@ export class OpenCodeEngine implements AgentEngine {
         }
       },
       agents: {
-        zorqel: { description: 'Zorqel main model', mode: 'primary', system: system(setup.sandboxed), permissions: RULES },
+        zorqel: { description: 'Zorqel main model', mode: 'primary', system: system(setup.sandboxed, setup.online), permissions: RULES },
         ...Object.fromEntries(['build', 'plan', 'general', 'explore'].map((a) => [a, { disabled: true }]))
       }
     }

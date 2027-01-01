@@ -25,11 +25,10 @@ describe('commands of the model', () => {
   it('run in the sandbox, and a blocked one says why', async () => {
     const p = k.project({ 'a.txt': 'x' }), outside = path.join(path.dirname(p.folder), 'planted.txt')
     k.plays(shell(`Set-Content '${outside}' x`), shell('Set-Content b.txt fine'), say('Done.'))
-    // "always" does not cover a command that names a path outside.
-    const id = start(p.id), t = await waiting(id)
-    expect(t.ask!.reasons.join()).toContain('outside the project folder')
-    k.brain.reply({ id: t.ask!.id, decision: 'once' })
+    // "always" asks nothing, because the sandbox closes everything outside.
+    const id = start(p.id)
     await k.ended(id)
+    expect(k.tools(id).every((t) => !t.ask)).toBe(true)
     expect([existsSync(outside), p.has('b.txt')]).toEqual([false, true])
     expect(k.tools(id)[0]).toMatchObject({ status: 'failed', output: expect.stringContaining('The sandbox allows writing only in the project folder') })
     expect(JSON.stringify(k.toMain().at(-1).messages)).toContain('The sandbox allows writing only')
@@ -37,14 +36,14 @@ describe('commands of the model', () => {
 
   it('ask once for packages, and never again after "Always allow"', async () => {
     const p = k.project({}), install = (n: string) => shell(`python -m pip install --quiet --dry-run ${n}`)
-    k.plays(install('six'), install('idna'), shell('npm install -g nothing-of-this'), say('Done.'))
+    k.plays(install('six'), install('idna'), shell('npm install -g nothing-of-this; type .npmrc'), say('Done.'))
     const id = start(p.id), first = await waiting(id)
     expect(first.ask).toMatchObject({ reasons: ['It may install software.'], always: 'packages' })
     k.brain.reply({ id: first.ask!.id, decision: 'always' })
-    // The second package needs no answer. A package for the whole device still does, and offers no "Always allow".
+    // The second package needs no answer. Reading keys still does, and offers no "Always allow".
     await k.app.waitFor(() => k.tools(id).some((t) => t.ask && t.ask.id !== first.ask!.id), 40_000)
     const third = await waiting(id)
-    expect([third.target, third.ask!.always]).toEqual(['npm install -g nothing-of-this', undefined])
+    expect([third.target, third.ask!.always]).toEqual(['npm install -g nothing-of-this; type .npmrc', undefined])
     k.brain.reply({ id: third.ask!.id, decision: 'deny' })
     await k.ended(id)
     expect(k.tools(id).map((t) => t.status)).toEqual(['done', 'done', 'denied'])
@@ -69,16 +68,31 @@ describe('commands of the model', () => {
     expect(output).not.toContain('Stopped by Zorqel after')
   })
 
-  it('have no internet, and a web site needs a yes each time', async () => {
+  it('have no internet, and a web site needs a yes, once or for always', async () => {
     const p = k.project({}), net = 'python -c "import socket; socket.create_connection((\'example.com\', 443), 5)"'
-    k.plays(shell(net), { tool: 'shell', args: { command: 'echo reached', internet: ['https://Example.com/x'] } }, { tool: 'shell', args: { command: 'echo no', internet: ['192.168.1.1'] } }, say('Done.'))
+    k.plays(shell(net), { tool: 'shell', args: { command: 'echo reached', internet: ['https://Example.com/x'] } }, { tool: 'shell', args: { command: 'echo again', internet: ['example.com'] } }, { tool: 'shell', args: { command: 'echo no', internet: ['192.168.1.1'] } }, say('Done.'))
     const id = start(p.id), t = await waiting(id)
     expect(k.tools(id)[0]!.output).toContain('There is no internet in the sandbox')
     expect(t).toMatchObject({ target: 'echo reached', ask: { reasons: ['It wants to reach these web sites: example.com.'] } })
-    expect(t.ask!.always).toBeUndefined()
-    k.brain.reply({ id: t.ask!.id, decision: 'once' })
+    expect(t.ask!.always).toBe('sites')
+    k.brain.reply({ id: t.ask!.id, decision: 'always' })
     await k.ended(id)
-    expect(k.tools(id).map((x) => x.status)).toEqual(['failed', 'done', 'denied'])
+    expect(k.tools(id).map((x) => x.status)).toEqual(['failed', 'done', 'done', 'denied'])
+    expect(k.brain.projects().find((x) => x.id === p.id)!.sites).toEqual(['example.com'])
+  })
+
+  it('use the internet after the user switched it on, also in the middle of a task, and the model is told', async () => {
+    const p = k.project({}), net = (say: string) => `python -c "import socket; socket.create_connection(('example.com', 443), 8); print('${say}')"`
+    expect(k.brain.projects().find((x) => x.id === p.id)!.online, 'off until the user wants it').toBe(false)
+    k.plays(shell(net('first')), () => { k.brain.updateProject({ id: p.id, online: true }); return shell(net('second')) }, { tool: 'shell', args: { command: net('third'), internet: ['example.com'] } }, say('Done.'))
+    const id = start(p.id)
+    await k.ended(id)
+    expect(k.tools(id).map((x) => [x.status, !!x.ask])).toEqual([['failed', false], ['done', false], ['done', false]])
+    expect(k.tools(id)[1]!.output).toContain('second')
+    expect(JSON.stringify(k.toMain().at(-1).messages)).toContain('The user turned the internet on')
+    k.plays(say('Done.'))
+    await k.ended(start(p.id))
+    expect(JSON.stringify(k.toMain().at(-1))).toContain('The user turned the internet on, so commands, tests and programs can use it')
   })
 
   it('do not run at all when the sandbox fails', async () => {

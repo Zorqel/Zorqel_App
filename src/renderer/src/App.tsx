@@ -196,7 +196,7 @@ export function App() {
         : view === 'brain' ? <BrainView key={`${brain.projectId}/${brain.session}`} brain={brain} connections={connections} models={models} servers={servers} speeds={speeds} settings={settings} onOpenSettings={openSettings} />
         : <ChatView key={session} chat={chat} project={projects.find((p) => p.id === chat?.projectId) ?? null} messages={messages} connections={connections} models={models} servers={servers} speed={(chatId && speeds[chatId]) || null} settings={settings}
             lastModel={chats.find((c) => c.modelRef && models.some((m) => m.id === c.modelRef))?.modelRef ?? null}
-            onOpenSettings={openSettings} onPreview={(kind, source) => setPreview({ kind, source })} onCreated={async (c) => { current.current = c.id; setChatId(c.id); await reloadChats() }} reload={reloadMessages} />}
+            onOpenSettings={openSettings} onPreview={(kind, source) => setPreview({ kind, source })} onCreated={async (c) => { current.current = c.id; setChatId(c.id); await reloadChats() }} onOpen={async (c) => { await reloadChats(); open(c.id) }} reload={reloadMessages} />}
       {preview && view === 'chat' && <Preview preview={preview} onClose={() => setPreview(null)} />}
 
       {notice && <div className="notice" role="status"><span>{notice}</span><button type="button" className="ghost" aria-label="Dismiss" onClick={() => setNotice(null)}><Icon name="close" /></button></div>}
