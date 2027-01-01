@@ -35,7 +35,7 @@ export async function launch(dataDir: string, fresh = false): Promise<Running> {
   const gone = () => (child.exitCode !== null || child.signalCode !== null ? Promise.resolve() : new Promise<void>((r) => child.once('exit', () => r())))
   return {
     page, browser, child, errors,
-    async close() { const done = gone(); await (await browser.newBrowserCDPSession()).send('Browser.close').catch(() => {}); await done },
+    async close() { const done = gone(); await browser.newBrowserCDPSession().then((c) => c.send('Browser.close')).catch(() => { /* It is closed already. */ }); await done },
     async kill() { const done = gone(); child.kill('SIGKILL'); await done }
   }
 }
