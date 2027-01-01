@@ -1,6 +1,6 @@
 appId: app.zorqel.desktop
 productName: Zorqel
-copyright: Copyright (c) 2026 Zorqel Digital
+copyright: Copyright (c) 2027 Zorqel Digital
 directories: { output: release, buildResources: build }
 files: ['out/**', 'package.json']
 extraResources:
