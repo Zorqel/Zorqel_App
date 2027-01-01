@@ -1,6 +1,6 @@
 # Progress
 
-**The public version is 0.2.0-beta, since 2027-01-01.** Before it were 0.1.1-beta and 0.1.0-beta. Private test builds had numbers up to 0.6.0.
+**The public version is 0.2.1-beta.** Before it were 0.2.0-beta, 0.1.1-beta and 0.1.0-beta. Private test builds had numbers up to 0.6.0.
 
 | Part | State |
 |---|---|
@@ -12,6 +12,7 @@
 | Public release 0.1.0-beta | Done |
 | 0.1.1-beta: first reports, packages, error log, updates (D39) | Done |
 | 0.2.0-beta: built-in local models with Strata (D40, SPEC 4.1, 4.2 and 8) | Steps 1 to 6 are done and approved (D41 to D46). Step 7, the final tests: the owner reports that all tests by hand passed (D49 to D51). Then the owner asked for all models of Strata: built (D52, D53), with remembered folders (D54). Published on 2027-01-01 Where the code and the specification differ: D47, with the answers in D48 |
+| 0.2.1-beta: files and voice in the message box, fewer questions, the internet switch, own model files, actions below a text (D55, D56) | Done. The owner tested it by hand |
 
 Commands are in [CONTRIBUTING.md](../CONTRIBUTING.md). The reasons behind everything are in [DECISIONS.md](DECISIONS.md).
 
@@ -32,6 +33,7 @@ Commands are in [CONTRIBUTING.md](../CONTRIBUTING.md). The reasons behind everyt
 - A PC without Git for Windows, very large projects, and screen readers.
 - An AMD driver or a processor that is really too old. The check was tested with invented ones (D48).
 - All built-in models except Qwen4 UD-IQ4_XS (D53). None of the others has run with the real engine yet.
+- Voice input with many voices and languages. Reading aloud with other voices than those of Windows in English and French.
 - Strata on other graphics cards. The built-in model with pictures at the recommended context: memory and speed. Its newer draft layer, and drafting in very long conversations.
 - The built-in model: the whole download of 32 GB, a real second version to go back from, lower settings after a real lack of memory, a really full disk, another drive, and the installed app with its uninstaller. The tests use a fake engine for most of these.
 - Sharing and its monitor: a second device, the question of the Windows firewall, Tailscale, a PC that goes to sleep, and "Start with Windows", which only the installed app has. The tests stay on one PC.

@@ -768,7 +768,7 @@ Built on the laptop with a fake engine. **None of the new models has run for rea
 - **Privacy.** On NVIDIA cards, Inkling's engine keeps conversations on the disk by default (up to 8 GB, read in its source). Zorqel always turns that off (`conversation_cache_gb: 0`), and the real test looks for such files.
 - **Settings** differ from engine to engine, so each model shows only its own. For Qwen3.6 and Ornith, Zorqel keeps the conversation in fp16 and not in fp32, which is half of the graphics memory.
 - **An installation from before** is taken over as it is. Nothing is downloaded or prepared again.
-- **Left out:** Qwen3.8 Flash Next, NemoChonk, Hy4 Flash, Ling and DeepSeek. They are too large for the PCs we can test on. Versions of other people without the makers' limits are left out too.
+- **Left out:** Qwen3.8 Flash Next, NemoChonk, Hy4 Flash, Ling and DeepSeek. They are too large for the PCs we can test on.
 
 ## D53. All models are listed, with an icon for the PC (2026-12-31)
 
@@ -780,7 +780,7 @@ The owner wants the same models and versions as in Strata, without a test first.
 - **Recommended:** a version that ran on such a card, then the largest green one, then the largest yellow one with 4 GB to spare.
 - **The large models** (Flash Next, Hy4, Ling, NemoChonk, DeepSeek) are prepared as Strata's set-up decides, with pictures. Zorqel only changes the context and the settings for answers. Flash Next runs without drafting, because that part would have to be fetched from the makers and converted. Ling is stored in two pieces, which Zorqel puts together.
 - **Only Qwen4 UD-IQ4_XS ran with the real engine.** For all others, the page says so before the installation. If one does not start, the model before goes on.
-- **Left out:** versions without the makers' limits ("uncensored", "abliterated"), the NVFP4 packs of Flash Next, which Strata's set-up does not take from a folder, and Strata's own Compact, Balanced and Ultra for Qwen4.
+- **Left out:** changed versions of other people, the NVFP4 packs of Flash Next, which Strata's set-up does not take from a folder, and Strata's own Compact, Balanced and Ultra for Qwen4.
 
 ## D54. Zorqel remembers where the model files are (2027-01-01)
 
@@ -794,3 +794,45 @@ Asked for by the owner, after the example of Strata: a version whose files are o
 - **"Device" instead of "PC"** in the app, the installer and the public documents, as the owner asked. These notes and the texts of earlier versions stay as they were written.
 - **The tray also holds Zorqel while a model is loaded,** is being loaded or downloaded, and not only while sharing is on (this replaces D43 and D44 in this point). The owner expected that: deleting the last model had turned sharing off, and then closing the window ended Zorqel. When the model is unloaded while there is no window, the icon stays, because it is the only way back.
 - **Models that Strata cannot run** (such as Gemma 4) could run with llama.cpp. The owner put this off to a later version.
+
+## D55. Files and voice in the message box, fewer questions, an internet switch and own model files (2027-01-01)
+
+All five were asked for by the owner.
+
+**"Always allow" really is always.** Until now, a command that only looked risky was asked about each time, also with "Always allow". The list matched `$( )` and a backtick, which are in most PowerShell commands. Commands run only in the sandbox, so deleting, installing, settings, paths outside and hidden commands stay in the project or do not work at all. They are covered now. What is left to ask: a step that may read passwords or keys, because they would go to the model, and a command that may publish something while the sandbox is online. Changes to files are covered too, also deleting, because Undo brings them back. This replaces the sentence "The sandbox is a second wall and not a reason to ask less".
+
+**Internet in the sandbox.** A switch for each project, in Tools and in the project settings. Off by default.
+
+- Online, MXC lets everything out except to private addresses (`ONLINE` in `sandbox.ts`), and `hostLoopback` closes this device. Tested with the real sandbox: web sites, direct connections and a test server inside the sandbox work. This device, its address in the home network and the router, also its DNS, are closed. Without the deny rules, the router was open.
+- The address 127.0.0.0/8 must not be in the deny rules. Otherwise programs in the sandbox cannot reach their own test server.
+- Web pages that are tried out may load from the internet too, through the same check for private addresses.
+- Names of sites are not asked about while it is online. Offline, a site can be allowed for always.
+- The risk is said where the switch is: a harmful package could send files of the project away.
+
+**Files in Brain.** The same as in Chat. Texts go to the model with the task, as far as a quarter of its context. Pictures are added when a request leaves Zorqel, so OpenCode does not have to know them. The mark in the text only works for files of the same task. `get_file` with `attachment:NAME` saves an attached picture in the project.
+
+**Voice input.** Speech becomes text on the device, and nothing is sent by itself.
+
+- sherpa-onnx 2.0.4 (Apache 2.0) with Whisper by OpenAI (MIT), in a process of its own. Compared with whisper.cpp: the same text, about four times faster here (2.2 s and 9 s for 7 seconds of speech with the same model), and it needs no Visual C++ runtime, which a new Windows lacks.
+- The model is downloaded only after a click: 358 MB, or 153 MB for the smaller one. Measured with a voice of Windows, 45 seconds of English: 126 of 129 words the same as in the text, with both sizes. The rest was "10" for "ten" and "colors". This says little about real voices and microphones.
+- Whisper hears at most 30 seconds, so longer recordings are cut where it is quiet. In silence it invents words, so a silent recording is refused.
+- Zorqel's page may use the microphone, and nothing else may. The recording is never written to the disk.
+
+**Own model files.** The menus stay as they are. Beside them, the user can choose a .gguf file.
+
+- Strata's own command `scan` says whether it can run it, for a file or a folder. It knows files by size and header and not by name, and it says which file plays which role. Only when it finds nothing, `models import --plan` is asked, which knows some more kinds. At first only the second one was used, and it refused a changed model that Strata's own window accepted (found by the owner). Only Strata's control program is needed for that (64 MB).
+- .strata files of Qwen4 are refused. They have to fit completely on an AMD card, and their way to start is not built in.
+- The set-up gets the file with `--custom-label`, which Strata has for this, and runs it like the nearest build it knows. Qwen4 also needs `--gguf-file` for each part.
+- Checksums are not known, so nobody can say whether the file is what it claims to be. The page says that.
+- A changed Qwen4 in two parts was prepared to the end by the real set-up of Strata 0.2.47, with the headers of real files and a pretended RX 7800 XT. The owner then ran such a model on the real card.
+
+## D56. Actions below a text (2027-01-01)
+
+Asked for by the owner, after the examples of Strata and another app.
+
+- **Seen only while the mouse or the focus is on the text.** The place is kept, so nothing moves. On a touch screen they are always there. Nothing stands below commands, tools and thinking.
+- **Chat:** Copy, Retry or Edit, Quote, Read aloud, and Continue in a new chat. Then tokens, speed and the date. Costs are not shown, and "took" stays at the side, as the owner wanted before.
+- **Brain:** Copy, Quote and Read aloud, and Use again for the user's own texts.
+- **Quote** takes only the marked part, if something is marked.
+- **Read aloud** uses the voices of Windows, and only those that work on the device (`localService`). Others could send the text to a server. Code is left out. The language is guessed from common words, to choose a voice. Without a voice, the button is not there.
+- **Continue in a new chat** copies the conversation up to that reply, with its files. Both chats are then independent.

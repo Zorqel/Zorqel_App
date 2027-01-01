@@ -25,6 +25,7 @@ Open **Settings > Models**, choose a model, and press one button. Zorqel gets th
 - **Nine models with 86 versions:** Qwen4 35B A3B, Qwen3.8 Flash Next, Qwen3.6 35B A3B, Hy4 Flash, Inkling 2 Mini, Ling 3.2 Air, NemoChonk Nano 95B A7B, Muse Glimmer 1.5 30B and DeepSeek V4.1 Flash.
 - **See what fits your device.** Green: it fits on the graphics card. Yellow: it shares graphics memory and RAM, and is slower. Red: it does not fit. One version is recommended.
 - **Use files you already have.** Zorqel remembers where they are, marks the version as **Downloaded** and loads it with one click.
+- **Load your own .gguf file** that is not in the list, such as a changed version of one of these models. Strata says whether it can run it.
 - **Load settings:** context, drafting, pictures and expert settings, depending on the model. If they do not fit, one button brings back the last ones that worked.
 - **Speed test and monitor:** reading and writing speed, context, graphics memory and temperature, measured on your device.
 - **Stays ready.** While a model is loaded, closing the window keeps Zorqel next to the clock. It gives the memory back when nobody uses the model, and loads it again with your next message.
@@ -44,9 +45,10 @@ Turn on sharing, and another Zorqel can use the model of this device, as can any
 
 ![Chat](docs/images/chat.png)
 
-- Attach text, code, PDF files and images.
+- Attach text, code, PDF files and images, also in Brain.
+- **Speak instead of typing**, in Chat and Brain. Your voice becomes text on your device, without internet, and nothing is sent by itself.
 - Switch the model at any time, also in the middle of a chat.
-- Edit a message or retry a reply. Earlier versions are kept.
+- Point at a text to copy it, quote it, have it read aloud, retry or edit it, or continue from there in a new chat. Earlier versions are kept.
 - Group chats in projects with shared instructions and files.
 - Preview HTML, SVG and Markdown in a closed-off panel.
 - See what the model does, its speed, and how full the context is.
@@ -59,13 +61,13 @@ Turn on sharing, and another Zorqel can use the model of this device, as can any
 **You decide**
 
 - **Zorqel asks first** what the task leaves open, such as the programming language, with a recommendation.
-- **Permissions** for changing files, running commands and installing packages: ask, allow in this task, or always allow. Risky steps are asked again.
+- **Permissions** for changing files, running commands and installing packages: ask, allow in this task, or always allow, so a task can run alone. Zorqel still asks before a step that may read passwords or keys.
 - **A refusal with a reason** holds for the whole task.
 - **Undo** puts every changed file back, with or without git. Your own edits are kept.
 
 **It tests its work**
 
-- **Sandbox.** Everything the model starts runs in a sandbox of Windows, without internet and without access to your other files.
+- **Sandbox.** Everything the model starts runs in a sandbox of Windows, without access to your other files. It is offline, and you can switch a project to **Online** for tests that need the internet.
 - **Tries out the result.** Games, programs and websites are started unseen, used with keys and clicks, and checked point by point, with pictures.
 - **Verified** is only shown when a test or build passed with the final code.
 
@@ -84,7 +86,7 @@ Turn on sharing, and another Zorqel can use the model of this device, as can any
 
 - **Spending limits** per task and per day. At the limit, cloud calls stop and a local model continues alone.
 - **Local only** blocks every cloud model for a project.
-- **Pictures and files from the internet** are fetched only after you allow the site, and saved with their source and licence.
+- **Pictures and files from the internet** are fetched only after you allow the site or switch the project to Online, and saved with their source and licence.
 - **Export error logs** makes a file for a report, without messages, file names, code or keys.
 
 ## Tools
@@ -127,10 +129,10 @@ Without the sandbox, Brain can write files but never runs anything. Zorqel then 
 
 ## Install
 
-1. Download `Zorqel-Setup-0.2.0-beta.exe` from the [Releases page](https://github.com/Zorqel/Zorqel_App/releases).
+1. Download `Zorqel-Setup-0.2.1-beta.exe` from the [Releases page](https://github.com/Zorqel/Zorqel_App/releases).
 2. Windows will probably warn you: "Windows protected your PC". The installer has no paid signature. Compare its SHA-256 with the one on the release page:
    ```powershell
-   Get-FileHash .\Zorqel-Setup-0.2.0-beta.exe
+   Get-FileHash .\Zorqel-Setup-0.2.1-beta.exe
    ```
    If it matches, choose **More info**, then **Run anyway**.
    On devices where **Smart App Control** is on, Windows can block unsigned programs without this choice. Do not turn it off only for Zorqel.
@@ -145,7 +147,8 @@ Zorqel uses [Microsoft Execution Containers (MXC)](https://github.com/microsoft/
 **What a program that the model starts cannot do.** We tried each of these, and most of them also without the sandbox, to be sure that the attack itself works:
 
 - read or change files outside the project folder and its own temporary folder, also not through links, other spellings of a path, child programs or scripts of the project;
-- reach the internet, your home network or other programs on your device. Package sites such as npm and PyPI open only when they are needed, after you allowed it;
+- reach your home network or other programs on your device;
+- reach the internet, as long as the project is **Offline**, which is the default. Package sites such as npm and PyPI open only when they are needed, after you allowed it;
 - see your API keys or environment variables. Keys, model connections and Zorqel itself stay outside;
 - see your windows or take an ordinary picture of your screen;
 - change the version data of the project (`.git`), use the clipboard, or press keys in your other programs;
@@ -154,9 +157,10 @@ Zorqel uses [Microsoft Execution Containers (MXC)](https://github.com/microsoft/
 **What it does not protect:**
 
 - **The project folder itself.** The model works there, so a program can change or delete everything in it, except `.git`. Undo covers most of that, but keep a backup.
-- **Your screen, against a real attack.** Programs run on a desktop of their own, where your windows and your screen cannot be seen. That stops ordinary screenshots. A program that is made to attack can go back to your desktop and take a picture. It has no internet to send it, but it could save it in the project, where a model may read it. Windows offers no lock against this yet.
+- **Your screen, against a real attack.** Programs run on a desktop of their own, where your windows and your screen cannot be seen. That stops ordinary screenshots. A program that is made to attack can go back to your desktop and take a picture. Offline, it cannot send it, but it could save it in the project, where a model may read it. Windows offers no lock against this yet.
 - **What you start yourself.** The finished program runs in your normal Windows, with your rights. So do tools and MCP servers that you turn on.
-- **Data during an installation.** While package sites are open, a package could send data of the project there.
+- **Your project, while it is Online.** This is your choice for each project, under **Tools**. A harmful package or program could then send files of the project away, also `.env` files, or a picture of your screen. Your home network, your other files and the keys in Zorqel stay closed. Turn it off when you no longer need it.
+- **Data during an installation.** Also offline, a package could send data of the project to a package site while it is open.
 - **Mistakes in Windows, in MXC or in Zorqel.** MXC is young. A sandbox shares the Windows core with everything else, so it is a weaker wall than a separate device or a virtual machine.
 
 **A note on Microsoft's telemetry:** MXC sends diagnostic events to Microsoft, and nobody can turn that off: that a sandbox started or ended, the kind of error, exit code and duration. According to Microsoft, they contain no commands, file names or output. Zorqel tells you once, before it uses the sandbox for the first time. Details are in [PRIVACY.md](PRIVACY.md).
@@ -184,6 +188,8 @@ We read the official terms of the providers on 28 December 2026 with this in min
 - **Models make mistakes.** The model judges its own pictures. "Met" means that it saw what it expected, not that everything is right. "Verified" means that a test passed with the final code.
 - **Small models misread pictures** and sometimes click beside a button. On websites Zorqel tells them what a click met, but not in windows.
 - **Some programs cannot be tried out**, such as games in full screen, or with a controller.
+- **Voice input makes mistakes.** It was tried with few voices so far. Read the text before you send it.
+- **Your own model files** are not checked by anybody. Strata may refuse them, or run them badly.
 - **Costs are estimates.** Set a limit at your provider as well. Zorqel's limits cover Brain, not Chat.
 - **Removing secrets is not perfect.** Zorqel skips `.env` files and keys, and removes secrets it recognises before a cloud call.
 - **Small models struggle** with hard coding tasks.
@@ -208,6 +214,7 @@ Zorqel would not exist without the work of others. The most important parts:
 | [OpenCode](https://github.com/anomalyco/opencode) | The engine that plans, reads and edits files in Brain. Included unmodified as a program of its own. | The OpenCode project | MIT |
 | [Microsoft Execution Containers (MXC)](https://github.com/microsoft/mxc) | The sandbox. Included unmodified. | Microsoft | MIT |
 | [Electron](https://github.com/electron/electron) | The window and the browser inside it | OpenJS Foundation and contributors | MIT |
+| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | Turns speech into text. Included unmodified. Its model, Whisper by OpenAI, is downloaded when you turn on voice input. | The sherpa-onnx project | Apache-2.0 |
 | [Strata](https://github.com/Niko1221/Strata) | The engine of the built-in models. Not included: it is downloaded with the first model. | The Strata project | MIT |
 
 All other packages and their full licence texts are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

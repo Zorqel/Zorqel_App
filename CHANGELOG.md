@@ -1,5 +1,15 @@
 # Changes
 
+## 0.2.1-beta
+
+- **Attach files in Brain:** texts, PDF files and pictures, as in Chat. The model can save an attached picture in the project.
+- **Voice input** in Chat and Brain. Press the microphone and speak. Your voice becomes text on your device and is not sent or kept. The model for speech is downloaded once, after you say yes.
+- **Online or Offline:** a switch under Tools in Brain, and in the project settings, opens the internet for the commands, tests and programs of a project. Offline stays the default. Read what it means before you turn it on: [README](README.md#the-sandbox-what-it-protects-and-what-it-does-not).
+- **"Always allow" asks less.** Commands that the sandbox contains anyway, and steps that delete something in the project, are covered now. Zorqel still asks before a step that may read passwords or keys, and before it may publish something online.
+- **Web sites can be allowed for always,** also for commands.
+- **Your own model files:** load a model that is not in the menus from its folder or .gguf file, if Strata can run it.
+- **Actions below a text:** point at a reply or at your own message to copy it, quote it, have it read aloud, retry or edit it, or continue from there in a new chat. Tokens and speed stand beside it.
+
 ## 0.2.0-beta
 
 - **A model that Zorqel runs itself.** Settings has a new page, **Models**. It checks your device, and shows nine models with 86 versions. An icon says whether a version fits on your graphics card, shares graphics memory and RAM, or does not fit. One button downloads and loads it, with the engine Strata. Zorqel remembers where the files of each version are, and marks those that are there as **Downloaded**. After the download it works without internet. So far, Qwen4 35B A3B UD-IQ4_XS ran on a Radeon RX 7800 XT. The other versions and NVIDIA cards are not tested, and Intel cards are not supported yet.

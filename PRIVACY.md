@@ -22,6 +22,7 @@ If you install the built-in model, there is a second folder, `%LOCALAPPDATA%\Zor
 |---|---|
 | The engine, its settings and its log | `s` |
 | The model, unless you chose another drive | `models` |
+| The model for voice input. Recordings are never saved | `voice` |
 
 The engine writes no conversations to the disk, and we found none in its log. **Delete** on the Models page removes the engine and its log, and the model files that Zorqel downloaded. Files that you already had are only read and never deleted.
 
@@ -37,6 +38,8 @@ An update that changes the database first makes a copy next to it (`zorqel.db.be
 | A Brain task runs | Your messages, files the models read, changes, command output, notes that fit | The main model, and the planner if you chose one |
 | The main model is stuck, and you chose a rescue model | A short report: the task, the failing test, what was tried, and the code it is about | The rescue model |
 | A program is tried out | Pictures of its window or page | The main model, or the model you chose for pictures |
+| You switch a project to **Online** | Whatever the commands, tests and programs in it send. Zorqel does not see or limit that, except that your home network stays closed | Any web site |
+| You turn on voice input | A download request, once. Your voice and its text never go there | Hugging Face |
 | The model wants a picture or file from the internet, and you allow it | A request for it, or your search words | The site that Zorqel names, or Wikimedia Commons |
 | A command installs packages, and you allow it | The names of the packages | The site of that package system, such as npm or PyPI |
 | You let Zorqel get Python, Node.js or Git | A download request | python.org, nodejs.org or GitHub |
@@ -57,7 +60,7 @@ With a local model, no sharing, no web tools and nothing from the internet in yo
 
 Brain runs commands in Microsoft Execution Containers (MXC). MXC sends diagnostic events to Microsoft, and neither you nor Zorqel can turn that off: that a sandbox started or ended, the kind of error, exit code and duration. According to Microsoft, they contain no commands, file names or output. Zorqel tells you once, before it uses the sandbox for the first time. If you do not agree, Brain can write files but runs nothing. Chat does not use the sandbox.
 
-Programs in the sandbox run on a desktop of their own and do not see your screen. A program that is made to attack can get around that and take a picture. It has no internet, but it could save the picture in the project folder, and a model that reads the project could then see it.
+Programs in the sandbox run on a desktop of their own and do not see your screen. A program that is made to attack can get around that and take a picture. Offline, which is the default, it cannot send it. If you switched the project to **Online**, it could. It could also save the picture in the project folder, and a model that reads the project could then see it.
 
 Before code from a project first goes to a cloud provider, Zorqel asks and names the provider. **Local only** in the project settings blocks all cloud models for that project. Zorqel skips `.env` files and private keys, and removes secrets it recognises from cloud calls in Brain. This is not perfect. In Chat, nothing is removed.
 

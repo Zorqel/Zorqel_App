@@ -76,11 +76,19 @@ Context size, GPU and memory options can only be changed on the device that runs
 
 ![Chat](images/chat.png)
 
-- **Attach** text, code, PDF files and images with the paper clip, or drop them on the window. Images need a model that can read them.
+- **Attach** text, code, PDF files and images with the paper clip, or drop them on the window. Images need a model that can read them. This works in Brain too.
+- **Speak** instead of typing: press the microphone, talk, and press it again. The words then stand in the message box, and you send them yourself. Esc throws the recording away. The first time, Zorqel downloads a model for speech (358 MB, or a smaller one with 153 MB). Everything happens on your device, and no recording is kept. You find it again in **Settings > General**.
 - **Switch the model** at any time, below the message box.
 - **While a model answers**, you see what it does (reading, thinking, writing) and its speed. Afterwards you see how long it took. The live speed is an estimate, because servers report exact counts only at the end.
 - **The top right** shows how full the context is, for example `Context 12,400 / 131,072 (9%)`.
-- **Edit** a message or **Retry** a reply. Earlier versions are kept, and the arrows switch between them.
+- **Point at a text** to see what you can do with it:
+  - **Copy** it.
+  - **Retry** a reply or **Edit** your message. Earlier versions are kept, and the arrows switch between them.
+  - **Quote** it in your next message. Mark a part first to quote only that.
+  - **Read aloud** with a voice of Windows, on your device.
+  - **Continue in a new chat** from this reply. The old chat stays as it is.
+
+  Beside it you see the tokens, the speed and the time.
 - **Preview** shows HTML, SVG and Markdown in a closed-off panel without internet.
 - **Projects** group chats and give them shared instructions and files.
 - The **⋯** menu of a chat pins, renames, exports or deletes it.
@@ -136,6 +144,10 @@ You see the plan, each step and its output. When Brain needs you, a card shows t
 
 One task runs at a time. Start a **new task** for a new topic. It begins with an empty context, which helps small models.
 
+**Point at a text** to copy it, quote it or have it read aloud. **Use again** puts your own text back into the message box.
+
+**Attach files** with the paper clip, or drop them on the window. The model reads texts and PDF files, sees pictures if it can, and can save an attached picture in the project, such as a logo. Long texts are cut. Put those into the project folder instead.
+
 An `AGENTS.md` file in the project is given to the model as information. It cannot change Zorqel's rules.
 
 ## 6. Permissions
@@ -146,11 +158,13 @@ An `AGENTS.md` file in the project is given to the model as information. It cann
 |---|---|
 | Ask (default) | Zorqel asks each time |
 | Allow in this task | No questions until the task's permission is taken back or Zorqel closes |
-| Always allow | No questions in this project, until you choose "Ask" again |
+| Always allow | No questions in this project, until you choose "Ask" again. Also covers steps that delete something in the project |
 
 In the project settings you can also list single commands that may run while the rest still asks.
 
-Also with "Always allow", Zorqel **still asks** when it notices that a step may delete files, leave the folder, install software on your device, push code, use the network, change system settings or read secrets. Some things are never possible: reading `.env` files and keys with the read tool, and editing the `.git` folder with the edit tool.
+**Internet in the sandbox** is a switch in the same place. **Offline** is the default: commands and tests reach package sites when they install something, and sites that you allow. **Online** opens the whole internet for everything the model starts in this project, for example for tests that need a web service. Your home network, your other files and the keys in Zorqel stay closed. The risk: a harmful package or program could send files of the project away, also `.env` files, or a picture of your screen. Turn it off when you no longer need it.
+
+With "Always allow", a task can run alone. Commands run in the sandbox, so they cannot reach the rest of your device, and Undo brings back changed and deleted files, except large ones and folders such as `node_modules`. Zorqel **still asks** when it notices that a step may read passwords or keys, and when a command may publish something while the sandbox is online. Some things are never possible: reading `.env` files and keys with the read tool, and editing the `.git` folder with the edit tool.
 
 **Install packages** covers packages for this project from sites such as PyPI and npm. With "Always allow" you can start a task and walk away. The packages stay in the project and run only in the sandbox. A harmful package could still send files of the project away while it is installed, so "Ask" is the default. Installing for the whole device, from another address, or together with a risky step always asks.
 
@@ -188,7 +202,7 @@ You see the list and the pictures under **Tried out**. What Zorqel measured itse
 
 The finished work is in your project folder. **Open folder** at the top right takes you there, and the model says how to start it.
 
-**Pictures and other files from the internet:** the model asks Zorqel, and Zorqel asks you once for each site. The files are saved in the project, and `SOURCES.md` lists where they are from and their licence, if it is known.
+**Pictures and other files from the internet:** the model asks Zorqel, and Zorqel asks you once for each site, unless the project is online. The files are saved in the project, and `SOURCES.md` lists where they are from and their licence, if it is known.
 
 ## 9. Rescue mode: when the model is stuck
 
@@ -285,7 +299,7 @@ Every task you start counts, also stopped ones. With few tasks, the percentages 
 | Every step of a local model takes minutes | Look at the log. "Read before" should be close to "in". If not, the server reads the whole conversation again, for example because several programs share it. |
 | A task is slow to start | A local server may still be loading the model. |
 | A tool does not start | Open it in **Settings > Tools** and read the message. Install Node.js or uv if it asks for one, then restart Zorqel. |
-| A command fails that works in your terminal | It runs in Windows PowerShell in the sandbox, without internet and without your own settings. Commits and pushes are left to you. |
+| A command fails that works in your terminal | It runs in Windows PowerShell in the sandbox, without your own settings, and without internet unless you switch it to **Online** under **Tools**. Commits and pushes are left to you. |
 | "Zorqel cannot run or test anything now" | Open **Settings > Sandbox**. It shows what is missing. Often it is a Windows update. |
 | "OpenCode settings on this device would change Zorqel's safety rules" | A file in `C:\ProgramData\opencode` or a company policy changes OpenCode. Zorqel does not start tasks then. |
 
@@ -346,6 +360,7 @@ The engine comes first. With an AMD card, it says whether it can use the card be
 - **Speed test:** measures your device with the settings you use now.
 - **Monitor:** speed, context, graphics memory, temperature. "Not available" means that the engine does not say it.
 - **More than one model:** you can install several, but only one is loaded at a time. Choose another installed one in the menus and press **Load model**. Then choose it in Chat and Brain too. Each keeps its own settings.
+- **Your own model files:** under **Your own model files**, choose the folder or the .gguf file of a model that is not in the menus, such as a changed version of one of them. All its parts must be in the same folder. Strata says whether it can run it. It is run like the nearest version that Strata knows. Nobody checked such a file, so try it with a few questions first. Models of another kind, such as Gemma, do not work.
 - **Delete** removes one model and the files that Zorqel downloaded for it. With the last one, the engine goes too. Your own files stay.
 
 ## 19. Using that model from another device
