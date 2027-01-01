@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -6,6 +6,7 @@ import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import { launch, newDataDir } from '../e2e/launch'
 import { copySample } from '../sample'
+import { CARD } from '../strata-kit'
 
 // Every reply here is written by hand. The pictures show how the app looks, not what a model can do.
 // Replies arrive in one piece, so Zorqel shows no speed. An invented one would be misleading.
@@ -133,4 +134,22 @@ test('pictures for the documentation', async () => {
     await shot('model-setup')
     expect(app.errors).toEqual([])
   } finally { await app.close(); server.closeAllConnections(); server.close() }
+})
+
+// The real list of models, and a graphics card that stands in for the one of this device. Nothing is downloaded.
+test('the page for models', async () => {
+  const at = path.join(mkdtempSync(path.join(tmpdir(), 'zorqel-docs-')), 'card.json')
+  writeFileSync(at, JSON.stringify({ hardware: CARD }))
+  process.env.ZORQEL_TEST_STRATA = at
+  const app = await launch(newDataDir()), { page } = app
+  try {
+    await page.getByRole('button', { name: 'Open settings' }).click()
+    await page.getByRole('tab', { name: 'Models' }).click()
+    await page.getByRole('combobox', { name: 'Version' }).click()
+    await expect(page.getByRole('option').first()).toBeVisible()
+    await page.mouse.move(2, 2)
+    await page.waitForTimeout(250)
+    await page.screenshot({ path: 'docs/images/models.png' })
+    expect(app.errors).toEqual([])
+  } finally { delete process.env.ZORQEL_TEST_STRATA; await app.close() }
 })

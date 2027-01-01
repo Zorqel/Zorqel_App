@@ -20,7 +20,7 @@
 18. [A model that Zorqel runs itself](#18-a-model-that-zorqel-runs-itself)
 19. [Using that model from another device](#19-using-that-model-from-another-device)
 
-The replies in the pictures are scripted examples.
+The replies in the pictures are scripted examples, and so is the graphics card.
 
 ## 1. Start
 
@@ -152,7 +152,7 @@ In the project settings you can also list single commands that may run while the
 
 Also with "Always allow", Zorqel **still asks** when it notices that a step may delete files, leave the folder, install software on your device, push code, use the network, change system settings or read secrets. Some things are never possible: reading `.env` files and keys with the read tool, and editing the `.git` folder with the edit tool.
 
-**Install packages** covers packages for this project from sites such as PyPI and npm. With "Always allow" you can start a task and leave the device. The packages stay in the project and run only in the sandbox. A harmful package could still send files of the project away while it is installed, so "Ask" is the default. Installing for the whole device, from another address, or together with a risky step always asks.
+**Install packages** covers packages for this project from sites such as PyPI and npm. With "Always allow" you can start a task and walk away. The packages stay in the project and run only in the sandbox. A harmful package could still send files of the project away while it is installed, so "Ask" is the default. Installing for the whole device, from another address, or together with a risky step always asks.
 
 **Commands run in the sandbox,** also with "Always allow". What that protects and what not is in [section 16](#16-the-sandbox-and-the-setup).
 
@@ -326,13 +326,15 @@ For hard tasks, turn on **Step mode** with the same button and choose a planner,
 
 ## 18. A model that Zorqel runs itself
 
+![The page for models](images/models.png)
+
 This is optional. If you have a server of your own, nothing changes for you.
 
 Open **Settings > Models**. Zorqel looks at your graphics card, its driver, the processor, the memory and the disk, and shows for each version whether it fits.
 
 1. Choose a model and a version in the two menus. Each version has an icon for your device: a **green check** when it fits on the graphics card, a **yellow mark** when it shares graphics memory and RAM and is slower, a **red cross** when it does not fit. Larger versions are more exact. The icons are an estimate from your graphics card and memory.
 2. Choose where the model goes. The engine always stays on the Windows drive. If you already have exactly the same model files, choose **Use files that I already have**. Zorqel remembers the folder. A version whose files are there says **Downloaded**.
-3. Press **Download and load**, or **Load model** when the files are already there. You see the sizes, folders and licences before. The engine is up to 1 GB, a model mostly 10 to 60 GB.
+3. Press **Download and load**, or **Load model** when the files are already there. You see the sizes, folders and licences before. The engine is up to 1.2 GB. The models go from 10 GB to about 260 GB.
 4. You can pause the download and go on later, also after a restart.
 
 The engine comes first. With an AMD card, it says whether it can use the card before the model is downloaded. At the end, Zorqel tests one answer and one tool call. Then the model is in the lists of Chat and Brain.
