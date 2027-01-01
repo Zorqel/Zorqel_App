@@ -96,7 +96,7 @@ Electron security is required: context isolation on, Node integration off in the
 - It listens only on the network that the user chose: the home network, or Tailscale for other networks. Recommend Tailscale, because it encrypts the connection. Say that the home network does not. Never open router ports or make a public tunnel.
 - Always require a strong key: a random one by default, or the user's own with at least 16 characters. It is stored encrypted, never logged, and can be replaced. Show the address and the key with Copy buttons.
 - Show clearly when sharing is on and which devices are connected. Explain the question of the Windows firewall before it appears. Zorqel does not change the firewall itself.
-- While sharing is on, closing the window keeps Zorqel in the system tray. Zorqel says so before sharing is turned on, and not at each closing. "Quit" there ends everything. "Start with Windows" and "Keep this device awake while sharing" are off by default.
+- While a built-in model is loaded, loading, downloading or shared, closing the window keeps Zorqel in the system tray. The Models page says so, and Zorqel also says so before sharing is turned on, but not at each closing. "Quit" there ends everything. "Start with Windows" and "Keep this device awake while sharing" are off by default.
 - On the other device, the address and the key are enough. A loading model and a busy model each have a clear message. A device that is off or asleep and a lost connection share one, because the other device cannot tell them apart.
 
 ## 5. Zorqel Chat
