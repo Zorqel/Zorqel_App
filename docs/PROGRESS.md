@@ -41,6 +41,7 @@ Commands are in [CONTRIBUTING.md](../CONTRIBUTING.md). The reasons behind everyt
 ## Known and not repaired
 
 - When only the end of a long text changes, Strata may read all of it again (D41).
+- Trying out a program: a click on an entry of a drop-down list made with tkinter is sometimes missed. The test for it fails in about one of three runs, also in 0.2.0-beta. The model can use the arrow keys instead.
 - `rescue-limits`, `parallel` and `sandbox` each have a test with a time limit that a busy PC can miss. Run the file alone before you look for a mistake.
 
 ## Good to know for the work
