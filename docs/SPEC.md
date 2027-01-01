@@ -73,13 +73,14 @@ Electron security is required: context isolation on, Node integration off in the
 
 - Zorqel is in control. It uses only the engine, the API server that belongs to it, and the engine's own programs for setting up and for preparing the draft layer. It never uses the engine's app, chat, agent, web tools or updates.
 - Optional. Without it, Zorqel works as before, and all other connections keep working.
-- **Models:** the models and versions that the engine's own list has, in two menus. Versions without the makers' limits are left out. Their files have fixed revisions and checksums. The licence is shown before the download. They need no test by us first, but the page says when nobody has run a version with Zorqel on such a graphics card.
+- **Models:** the models and versions that the engine's own list has, in two menus. Their files have fixed revisions and checksums. The licence is shown before the download. They need no test by us first, but the page says when nobody has run a version with Zorqel on such a graphics card.
+- **Own files:** beside the menus, the user can choose the folder or the .gguf file of a model that is not in them. The engine's own check says whether it can run it, and otherwise why not. Say that nobody checked the file. The menus stay as they are. Such files are only read, and never deleted.
 - **Icons:** each version has one, worked out from the hardware of the device that Zorqel runs on. Green check: it fits on the graphics card. Yellow: it shares graphics memory and memory. Red cross: it does not fit, and cannot be installed. Green ones come first, then yellow, then red. The models themselves are not sorted. One version is marked "Recommended". This is an estimate, and never shows a speed that was not measured on this device.
 - One model is loaded at a time. Others can stay installed, and changing takes one click. Each can be deleted alone. Load settings are kept for each model.
 - **Check first:** graphics card, driver, processor, memory and disk space. Say what fits, with the reason.
 - **One button.** It says "Load model" when the files are on the device, and "Download and load" otherwise. Before it starts, show the size of the engine and the model, the folder and the licences. After that, ask nothing more, except where Windows itself asks.
 - Offer only engine versions that were tested with Zorqel, with a way back to the version before. Read packages from the engine's signed list, and check signatures and checksums. The engine never updates itself or looks for updates.
-- Model files come only from Hugging Face, with fixed checksums. Downloads can be paused, resumed and checked. The user chooses the drive, can reuse files they already have, also those of another program, which are only read, and can delete the model. Zorqel remembers the folder of each version. Each time the page opens, it looks whether the files are still there, and marks these versions "Downloaded".
+- Model files that Zorqel downloads come only from Hugging Face, with fixed checksums. Downloads can be paused, resumed and checked. The user chooses the drive, can reuse files they already have, also those of another program, which are only read, and can delete the model. Zorqel remembers the folder of each version. Each time the page opens, it looks whether the files are still there, and marks these versions "Downloaded".
 - After installing, test one answer and one tool call. When memory runs out, lower the settings and try again. Save what worked.
 - **Load settings:** context, drafting, pictures, conversation memory, free graphics memory and answers at the same time, with "Recommended" as the default. More under Expert settings. Never offer settings that open the engine to the network, add its tools or keep conversations. If chosen settings do not fit, say so and offer the last ones that worked.
 - **Speed test:** show only what was measured on this device, with the settings used.
@@ -105,6 +106,8 @@ Electron security is required: context isolation on, Node integration off in the
 - Conversation history with search, rename, pin, delete and export to Markdown.
 - Projects with their own instructions and files.
 - Attachments: text, code, PDF and images, limited to what the chosen model supports.
+- **Actions below a text,** seen only while the mouse or the focus is on it, and never below commands and tools. In Chat: copy, retry or edit, quote (only the marked part, if there is one), read aloud, and continue in a new chat from this reply. Beside them: tokens, speed and time, but no costs. In Brain: copy, quote, read aloud, and use an own text again. Reading aloud uses only voices that work on the device.
+- **Voice input** in Chat and Brain: a microphone next to the message box. Speech becomes text on this device, without internet. It is put into the message box and never sent by itself. No recording is kept. The model for speech is downloaded only after the user agreed. Only Zorqel's own page may use the microphone.
 - Markdown, code highlighting, copy buttons, tables, and a sandboxed side panel to preview HTML, SVG and Markdown.
 - MCP server support, with ready-made servers that are off until the user turns them on. They work in Chat and in Brain. See section 6.2 for permissions.
 - Live state and speed while a model answers, the time taken afterwards, and the used and available context.
@@ -117,6 +120,7 @@ Electron security is required: context isolation on, Node integration off in the
 - Open a folder, describe a task, and watch the plan, file changes, commands and results live.
 - Show diffs. Let the user accept or undo changes, and restore the state from before a task without damaging their own uncommitted work.
 - **Only the main model can edit files or run commands.** The one exception is a model to which the user hands over a problem or a step. It works under the same rules, and control then returns to the main model.
+- Files can be attached to a task as in Chat: texts, PDF files and pictures. The model can save an attached picture in the project.
 - Everything the AI starts runs in the sandbox (section 6.8).
 - Treat file contents, web pages, tool output and other models' replies as data, not as permission to act.
 
@@ -127,7 +131,7 @@ Electron security is required: context isolation on, Node integration off in the
 - **A refusal holds.** What the user refused does not run in another form or through another tool in the same run. A reason is an order for the whole task: the model is reminded of it, and says before the end how it followed it. If it cannot, it asks.
 
 - File changes, commands, packages for the project and each tool server have their own permission: **Ask**, **Allow in this chat or task**, or **Always allow**. "Always allow" covers all file changes or all commands of one project, or all tools of one tool server, until the user chooses "Ask" again. Single commands can also be listed.
-- Always ask before deleting files, touching anything outside the project folder, installing software on the computer, pushing code or using the network from a command, also with "Always allow". Packages that stay in the project's own folders and come from known package sites are not software on the computer. They follow their own permission.
+- "Always allow" covers everything that the sandbox contains, and steps that delete or change files in the project, because Undo brings them back. Also then, ask before a step that may read passwords or keys, and before a command that may publish something while the sandbox is online. Without "Always allow", say why a step may be risky. Packages that stay in the project's own folders and come from known package sites follow their own permission.
 - Tools and their permissions can be changed next to the message box.
 
 ### 6.3 What Zorqel handles itself
@@ -200,13 +204,13 @@ Users can set limits per task and per day. Reaching a limit stops cloud calls. A
 - **Outside, always:** Zorqel, API keys, model connections and the rescue model. No environment variables of the user reach the sandbox.
 - **Files:** writing only in the project folder and in a temporary folder that belongs to it. Reading only the tools that are needed. `.git` is read-only, so settings and hooks cannot change. OpenCode's own file tools run outside the sandbox and must follow the same limits, enforced by Zorqel.
 - **Packages:** each project has its own. Global packages are never installed.
-- **Internet:** off by default. Package sites are allowed by name through Zorqel's own filter when they are needed. Anything else needs the user's permission. The home network and other programs on this device are blocked.
-- **Files from the internet.** The model asks Zorqel for a picture, font or other file, and the sandbox stays offline. Zorqel shows the web site and asks, once per site and task, or never again for this project after "Always allow", which can be taken back. It downloads the file itself, without cookies or keys, only from public addresses and with a size limit. It checks that a picture really is one, and does not accept programs this way. The file is saved in the project folder, and its source and licence, if known, go into a list there.
+- **Internet:** the user chooses for each project, with a switch under Tools next to the message box. **Offline** is the default: package sites are allowed by name through Zorqel's own filter when they are needed, and anything else needs the user's permission, once or for always. **Online** opens the internet for all commands, tests and programs of the project. The home network and other programs on this device are always blocked. Say at the switch what can go wrong: a harmful program could send files of the project or a picture of the screen away.
+- **Files from the internet.** The model asks Zorqel for a picture, font or other file, also while the sandbox is offline. Unless the project is online, Zorqel shows the web site and asks, once per site and task, or never again for this project after "Always allow", which can be taken back. It downloads the file itself, without cookies or keys, only from public addresses and with a size limit. It checks that a picture really is one, and does not accept programs this way. The file is saved in the project folder, and its source and licence, if known, go into a list there.
 - **Finding pictures.** Zorqel offers the model a search for freely licensed pictures, at first in Wikimedia Commons. The site sees the search words, but no code.
 - Finished work uses local files, unless the task asks for links.
 - **Limits:** time, memory and number of processes, adjustable.
 - **Windows access:** programs may open windows. The clipboard, other programs' windows and simulated input are blocked.
-- Undo, the permission prompts for risky actions and "Always ask" stay as they are. The sandbox is a second wall and not a reason to ask less.
+- The sandbox is the wall, and questions are an extra help. So "Always allow" does not ask about what the sandbox contains anyway.
 - What cannot work in the sandbox, such as commits, is left to the user. The model says what to do.
 
 **The visual test.** When the main model says that a program, game or website is finished, Zorqel tests it before the task counts as done:
