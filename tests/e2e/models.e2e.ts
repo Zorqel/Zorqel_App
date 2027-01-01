@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { expect, test } from '@playwright/test'
@@ -22,7 +22,9 @@ const entries = async (at: ReturnType<typeof model>) => { const list = await ope
 test.beforeAll(async () => {
   kit = await strataKit(['1.0.0'])
   const standIn = path.join(kit.dir, 'stand-in.json')
-  writeFileSync(standIn, JSON.stringify({ releases: kit.releases, models: kit.several, folder: kit.options.folder, hardware: CARD, python: process.execPath, pause: 10, startMs: 20_000, minuteMs: 60_000 }))
+  writeFileSync(standIn, JSON.stringify({ releases: kit.releases, models: kit.several, folder: kit.options.folder, hardware: CARD, python: process.execPath, pause: 10, startMs: 20_000, minuteMs: 60_000, ownFile: path.join(kit.dir, 'own', 'My-Model-Q4.gguf') }))
+  mkdirSync(path.join(kit.dir, 'own'))
+  writeFileSync(path.join(kit.dir, 'own', 'My-Model-Q4.gguf'), Buffer.alloc(190_000, 'x'))
   process.env.ZORQEL_TEST_STRATA = standIn
   app = await launch(dir)
 })
@@ -122,6 +124,27 @@ test('deletes one, and the other stays', async () => {
   await expect(button('Download and load')).toBeVisible({ timeout: 15_000 })
   await choose(version(), 'F')
   await expect(panel().getByRole('region', { name: 'The model on this device' })).toContainText('Not loaded')
+  expect(app.errors).toEqual([])
+})
+
+test('takes a model file of the user beside the menus', async () => {
+  const mine = () => panel().getByRole('group', { name: 'Your own model files' })
+  await mine().getByRole('button', { name: 'Choose a folder' }).click()
+  await expect(mine()).toContainText('My-Model-Q4')
+  await expect(panel()).toContainText('Nobody checked this file')
+  expect((await entries(model())).map((e) => e[0]), 'the menus stay as they are').toEqual(['Fake', 'Second', 'Third'])
+  await shot('models-own')
+  await button('Load model').click()
+  await expect(panel().getByRole('region', { name: 'The model on this device' })).toContainText('My-Model-Q4', { timeout: 30_000 })
+  await expect(panel().getByRole('region', { name: 'The model on this device' })).toContainText('Ready', { timeout: 30_000 })
+  await expect(mine()).toContainText('In use')
+  await choose(version(), 'F')
+  await expect(panel().getByRole('region', { name: 'An installed model' })).toContainText('Fake, F')
+  await mine().getByRole('button', { name: 'My-Model-Q4', exact: true }).click()
+  await button('Delete').click()
+  await app.page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(mine()).not.toContainText('My-Model-Q4')
+  expect(existsSync(path.join(kit.dir, 'own', 'My-Model-Q4.gguf'))).toBe(true)
   expect(app.errors).toEqual([])
 })
 

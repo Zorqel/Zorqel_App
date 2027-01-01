@@ -12,7 +12,7 @@ import type { ModelOffer } from '../src/main/strata/catalog'
 
 /** Stands for Strata's setup.py. Written for Node, which takes the place of Python in these tests. */
 const SETUP = String.raw`const fs = require('fs'), path = require('path'), arg = (n) => process.argv[process.argv.indexOf(n) + 1]
-const files = arg('--gguf-dir'), mode = JSON.parse(fs.readFileSync(path.join(KIT, 'mode.json'), 'utf8')), say = (e) => console.log(JSON.stringify(e))
+const given = arg('--gguf-dir'), one = fs.statSync(given).isFile(), files = one ? path.dirname(given) : given, mode = JSON.parse(fs.readFileSync(path.join(KIT, 'mode.json'), 'utf8')), say = (e) => console.log(JSON.stringify(e))
 console.log('Some text for people')
 fs.writeFileSync(path.join(process.env.STRATA_INSTALL_DIR, 'env.json'), JSON.stringify(process.env))
 if (mode.setup === 'fails') { say({ event: 'error', message: 'no space left' }); process.exit(1) }
@@ -22,10 +22,11 @@ else {
   if (!have.includes(needs) && !(needs !== 'strata-engine' && fs.readdirSync(arg('--feed')).some((f) => f.includes(needs)))) { say({ event: 'error', message: 'no engine package' }); process.exit(1) }
   fs.mkdirSync(path.dirname(shapes), { recursive: true })
   fs.writeFileSync(shapes, JSON.stringify([...new Set([...have, needs])]))
-  const tag = arg('--family') + '-' + arg('--model'), tokenizer = path.join(arg('--data-dir'), 'packs', tag, 'tokenizer')
+  if (one && !process.argv.includes('--custom-label')) { say({ event: 'error', message: 'not a folder' }); process.exit(1) }
+  const tag = arg('--family') + '-' + (one ? 'custom-' + arg('--custom-label').toLowerCase() : arg('--model')), tokenizer = path.join(arg('--data-dir'), 'packs', tag, 'tokenizer')
   fs.mkdirSync(tokenizer, { recursive: true })
   fs.appendFileSync(path.join(KIT, 'setups.txt'), JSON.stringify(process.argv.slice(2)) + '\n')
-  const file = path.join(process.env.STRATA_INSTALL_DIR, 'strata-' + tag + '.json'), first = fs.readdirSync(files).find((f) => f.endsWith('.gguf') && f.includes(arg('--model') === 'F' ? 'model' : arg('--model')))
+  const file = path.join(process.env.STRATA_INSTALL_DIR, 'strata-' + tag + '.json'), first = one ? path.basename(given) : fs.readdirSync(files).find((f) => f.endsWith('.gguf') && f.includes(arg('--model') === 'F' ? 'model' : arg('--model')))
   fs.writeFileSync(file, JSON.stringify({ exe: 'component:x', backend: 'hip', model_name: tag, tokenizer, args: ['--native', path.join(files, first), '--vram-reserve-mib', '512', '--max-context', process.argv.includes('--context') ? arg('--context') : '131072'], files }))
   say({ event: 'done', exit_code: 0, run_config: file })
 }`
@@ -44,6 +45,20 @@ if (process.argv[2] === 'components') {
   fs.mkdirSync(path.dirname(have), { recursive: true })
   fs.writeFileSync(have, JSON.stringify([...(fs.existsSync(have) ? JSON.parse(fs.readFileSync(have, 'utf8')) : []), path.basename(process.argv[4]).includes('strata-engine') ? 'strata-engine' : 'wrong']))
   process.exit(0)
+}
+// "scan": knows files by their size, not by their name. A model of 190,000 bytes counts as the known F.
+if (process.argv[2] === 'scan') {
+  const at = process.argv[3], dir = fs.statSync(at).isDirectory() ? at : path.dirname(at), all = fs.readdirSync(dir, { withFileTypes: true }), ggufs = all.filter((f) => f.isFile() && f.name.endsWith('.gguf')).map((f) => path.join(dir, f.name))
+  const main = ggufs.find((f) => fs.statSync(f).size === 190000), rest = ggufs.find((f) => fs.statSync(f).size === 90000), inside = all.filter((f) => f.isDirectory()).map((f) => path.join(dir, f.name))
+  console.log(JSON.stringify({ schema_version: 1, ok: ggufs.length > 0 || inside.length > 0, choices: ggufs.length ? [] : inside, use: main ? { family: 'fake', model: 'F', gguf_dir: dir, files: { ...(rest ? { shard2: rest } : {}), shard1: main } } : null }))
+  process.exit(0)
+}
+// "models import": what Strata says about a file of the user. The name of the file decides here.
+if (process.argv[2] === 'models') {
+  const at = process.argv[4], name = path.basename(at), dir = path.dirname(at), parts = fs.readdirSync(dir).filter((f) => f.endsWith('.gguf') && f.split('-0000')[0] === name.split('-0000')[0]).sort()
+  const bad = name.includes('gemma'), plan = { model_dir: dir, files: parts.map((n) => ({ name: n, path: path.join(dir, n), bytes: fs.statSync(path.join(dir, n)).size })), plain_issues: bad ? ['this model type is not supported by the Strata engine'] : [], candidate_selection: bad ? null : name === 'model.gguf' ? { family: 'fake', model: 'F', custom: false } : { family: 'fake', model: 'F-other', custom: true } }
+  console.log(JSON.stringify({ schema_version: 1, ok: !bad, plan }))
+  process.exit(bad ? 5 : 0)
 }
 const p = JSON.parse(fs.readFileSync(arg('--profile'), 'utf8')), mode = JSON.parse(fs.readFileSync(path.join(KIT, 'mode.json'), 'utf8')), key = process.env.STRATA_API_KEY
 const reserve = Number(p.args[p.args.indexOf('--vram-reserve-mib') + 1]), context = Number(p.args[p.args.indexOf('--max-context') + 1]), VERSION = fs.readFileSync(path.join(__dirname, 'VERSION'), 'utf8')

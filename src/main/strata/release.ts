@@ -50,6 +50,12 @@ export function placeOf(release: Release, p: Package): { name: string; url: stri
 }
 /** The number of the engine that a model runs with. */
 export const engineVersion = (release: Release, kind: Engine, backend?: string | null): string => (kind === 'strata' && release.general[backend ?? 'hip']) || release.parts
+/** Strata's own program without an engine. It can look at model files. */
+export function controlOf(release: Release, feed: Feed): Package {
+  const p = feed.control.packages.find((x) => x.platform === WINDOWS && !!placeOf(release, x))
+  if (!p) throw new Error(`Strata ${release.version} has no program for Windows.`)
+  return p
+}
 /** The control program, and the engine for this kind of model and this card. */
 export function pickPackages(release: Release, feed: Feed, kind: Engine, card: { backend: string; variant: string }): { control: Package; engine: Package } {
   const right = (p: Package) => p.platform === WINDOWS && !!placeOf(release, p), fits = (p: Package) => right(p) && p.backend === card.backend && (p.variant ?? '') === card.variant

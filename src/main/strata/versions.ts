@@ -1,4 +1,4 @@
-// Every version of every model that Strata 0.2.47 lists, except versions without the makers' limits. Read on 2026-12-31.
+// The versions of the models that Strata 0.2.47 lists and Zorqel offers. Read on 2026-12-31.
 // Addresses have fixed revisions on Hugging Face. Sizes and checksums are Hugging Face's own, and the same as Strata's where it has them.
 /** Name, address on Hugging Face, bytes, SHA-256, and the pieces when it is stored in several. */
 export type Pin = [name: string, at: string, size: number, sha256: string, pieces?: Pin[]]

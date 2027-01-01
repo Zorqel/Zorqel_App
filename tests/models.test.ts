@@ -195,6 +195,58 @@ describe('several models', () => {
     expect(await downloaded(later)).not.toContain('fake/F')
     expect(await later.offer(null, false, 'fake/F')).toMatchObject({ own: true, downloaded: false })
   })
+
+  it('runs a model file of the user that is not in the menus, and only says what Strata says about it', async () => {
+    const { kit, make, ask } = await setUp(), mine = path.join(kit.dir, 'mine'), s = make()
+    mkdirSync(mine)
+    writeFileSync(path.join(mine, 'Free-Q4-00001-of-00002.gguf'), Buffer.alloc(190_000, 'a'))
+    writeFileSync(path.join(mine, 'Free-Q4-00002-of-00002.gguf'), Buffer.alloc(90_000, 'b'))
+    writeFileSync(path.join(mine, 'gemma.gguf'), 'x')
+    // Without an engine, only Strata's own program is fetched for the question.
+    const id = await s.addOwn(path.join(mine, 'Free-Q4-00001-of-00002.gguf'))
+    expect(kit.asked.map((x) => x.url)).toEqual(['/1.0.0/strata-feed.json', '/1.0.0/strata-feed.json.sig', '/1.0.0/control.zip'])
+    await expect(s.addOwn(path.join(mine, 'gemma.gguf'))).rejects.toThrow('The engine cannot run this model. This model type is not supported by the Strata engine.')
+    expect(s.state().phase).toBe('none')
+    const mineOnly = async (x: typeof s) => (await x.choices()).filter((c) => c.own)
+    expect(await mineOnly(s)).toMatchObject([{ id, label: 'Free-Q4', downloaded: true, installed: false, recommended: false, about: 'Runs like Fake, F' }])
+    expect((await s.choices()).filter((c) => !c.own).length, 'the menus stay as they are').toBe(5)
+    expect(await s.offer(null, false, id)).toMatchObject({ mine: true, own: false, downloaded: true, folder: mine, tested: false })
+    await s.install({ folder: mine, reuse: true, id })
+    const setup = kit.setups().at(-1)!
+    expect(setup.slice(setup.indexOf('--family'), setup.indexOf('--data-dir'))).toEqual(['--family', 'fake', '--model', 'F', '--gguf-dir', path.join(mine, 'Free-Q4-00001-of-00002.gguf'), '--custom-label', 'Free-Q4', '--gguf-file', `shard1=${path.join(mine, 'Free-Q4-00001-of-00002.gguf')}`, '--gguf-file', `shard2=${path.join(mine, 'Free-Q4-00002-of-00002.gguf')}`])
+    expect(await ask()).toBe('Hello from 1.0.0')
+    expect(s.lines().join('\n'), 'names of files do not get into the log').not.toContain('gemma')
+    // It is still there after a restart, and the files are never deleted.
+    await s.dispose()
+    const next = make()
+    expect([next.state().chosen, next.state().build, (await mineOnly(next))[0]!.installed]).toEqual([id, 'Free-Q4', true])
+    await next.remove({ files: true, id })
+    expect([await mineOnly(next), readdirSync(mine).length]).toEqual([[], 3])
+  })
+
+  it('recognises a file that is in the menus, and says when a file of the user is gone', async () => {
+    const { kit, make } = await setUp(), s = make()
+    expect(await s.addOwn(path.join(kit.files, 'model.gguf'))).toBe('fake/F')
+    expect((await s.choices()).filter((c) => c.own)).toEqual([])
+    // A changed model with names of its own, as the owner had it: the folder is enough, and so is any of its files.
+    const changed = path.join(kit.dir, 'changed'), parts = ['Z-main.gguf', 'A-tables.gguf'].map((n) => path.join(changed, n))
+    mkdirSync(changed); writeFileSync(parts[0]!, Buffer.alloc(190_000, 'a')); writeFileSync(parts[1]!, Buffer.alloc(90_000, 'b'))
+    const one = await s.addOwn(changed)
+    expect([await s.addOwn(parts[0]!), await s.addOwn(parts[1]!)]).toEqual([one, one])
+    expect((await s.choices()).filter((c) => c.own)).toMatchObject([{ label: 'Z-main', bytes: 190_000, about: 'Runs like Fake, F' }])
+    await s.install({ folder: changed, reuse: true, id: one })
+    expect(kit.setups().at(-1)!.filter((a) => a.startsWith('shard'))).toEqual([`shard1=${parts[0]}`, `shard2=${parts[1]}`])
+    await expect(s.addOwn(kit.dir)).rejects.toThrow('There are several models here')
+    await s.remove({ files: false, id: one })
+    const mine = path.join(kit.dir, 'mine2'), file = path.join(mine, 'B.gguf')
+    mkdirSync(mine); writeFileSync(file, Buffer.alloc(1000))
+    const id = await s.addOwn(file)
+    rmSync(file)
+    expect(await s.offer(null, false, id)).toMatchObject({ mine: true, downloaded: false })
+    await expect(s.install({ folder: mine, reuse: false, id })).rejects.toThrow('not where they were')
+    await s.remove({ files: false, id })
+    expect((await s.choices()).filter((c) => c.own)).toEqual([])
+  })
 })
 
 describe('the real list', () => {

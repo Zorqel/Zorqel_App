@@ -38,6 +38,8 @@ export interface ModelOffer {
   fit?: 'dense' | 'copy'
   /** GB of memory that must stay for Windows, the conversation and the engine. */
   spare?: number
+  /** A file that the user chose. Its checksum is not known, and the engine runs it like the nearest build it knows. */
+  own?: boolean
 }
 
 const file = ([name, at, size, sha256, pieces]: Pin): FileOffer => ({ name, url: at ? `https://huggingface.co/${at}` : '', size, sha256, ...(pieces && { pieces: pieces.map(file) }) })

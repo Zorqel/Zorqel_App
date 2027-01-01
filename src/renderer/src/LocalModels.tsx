@@ -5,7 +5,7 @@ import { LoadPart } from './LoadSettings'
 import { MonitorCard } from './Monitor'
 import { FITS, LevelIcon, Picker } from './Picker'
 import { SharePart } from './Share'
-import { Dialog, ErrorText, useAction } from './ui'
+import { Dialog, ErrorText, Icon, useAction } from './ui'
 
 export function useStrata(): StrataState | null {
   const [state, setState] = useState<StrataState | null>(null)
@@ -24,14 +24,15 @@ export function LocalModels() {
   useEffect(() => { if (news) look() }, [news])
   if (!state) return null
   const working = state.phase === 'installing' && !state.version, begin = choices.find((c) => c.id === state.id), runs = (c: StrataChoice) => c.level === 'well' || c.level === 'slow'
-  const here = choices.filter((c) => c.downloaded && runs(c)), fresh = (here.find((c) => c.id === state.id) ?? here[0] ?? (begin && !runs(begin) ? choices.find((c) => c.recommended) : undefined))?.id ?? state.id
+  const here = choices.filter((c) => c.downloaded && !c.own && runs(c)), fresh = (here.find((c) => c.id === state.id) ?? here[0] ?? (begin && !runs(begin) ? choices.find((c) => c.recommended) : undefined))?.id ?? state.id
   const id = working ? state.id : picked ?? state.chosen ?? state.pending ?? fresh, choice = choices.find((c) => c.id === id)
-  const first = !state.chosen && state.phase !== 'none'
+  const first = !state.chosen && state.phase !== 'none', menu = choices.filter((c) => !c.own), mine = choices.filter((c) => c.own)
   return (
     <div className="form local">
       <h3>A model on this device</h3>
       <p className="hint">Zorqel can run a model itself, for Chat and for Brain. It costs nothing, and after the download it works without internet. You do not need this when your models run somewhere else.</p>
-      {choices.length > 1 ? <Chooser choices={choices} id={id} inUse={state.chosen} disabled={working} onChoose={setPicked} /> : !choices.length && <p className="hint" role="status">Looking at this device…</p>}
+      {menu.length > 1 ? <Chooser choices={menu} id={id} inUse={state.chosen} disabled={working} onChoose={setPicked} /> : !choices.length && <p className="hint" role="status">Looking at this device…</p>}
+      {choices.length > 0 && <OwnFiles mine={mine} id={id} inUse={state.chosen} disabled={working} onChoose={(x) => { setPicked(x); look() }} onGone={() => { setPicked(null); look() }} />}
       {!working && choice?.installed && !choice.downloaded && <p className="warn" role="status">The files of {choice.name}, {choice.label} are not in <span className="mono">{choice.folder}</span> any more. Put them back, or press Delete and then choose or download them again.</p>}
       {working || (first && id === state.id) ? <Installing state={state} />
         : id === state.chosen ? <><Installed state={state} /><LoadPart key={state.id} state={state} /><MonitorCard /></>
@@ -44,15 +45,32 @@ export function LocalModels() {
 
 /** Two menus: the model, and its version. The icons are worked out from the graphics card and the memory of this device. */
 function Chooser({ choices, id, inUse, disabled, onChoose }: { choices: StrataChoice[]; id: string; inUse: string | null; disabled: boolean; onChoose: (id: string) => void }) {
-  const now = choices.find((c) => c.id === id) ?? choices[0]!, models = choices.filter((c, i) => choices.findIndex((x) => x.group === c.group) === i), versions = choices.filter((c) => c.group === now.group)
+  // With a file of the user, nothing in the menus is chosen.
+  const chosen = choices.some((c) => c.id === id), now = choices.find((c) => c.id === id) ?? choices[0]!, models = choices.filter((c, i) => choices.findIndex((x) => x.group === c.group) === i), versions = choices.filter((c) => c.group === now.group)
   const start = (group: string) => { const list = choices.filter((c) => c.group === group); return (list.find((c) => c.id === inUse) ?? list.find((c) => c.installed) ?? list.find((c) => c.downloaded) ?? list.find((c) => c.recommended) ?? list[0]!).id }
   const tags = (c: StrataChoice) => [...(c.recommended ? ['Recommended'] : []), ...(c.id === inUse ? ['In use'] : []), ...(c.begun && !c.installed ? ['Not finished'] : c.downloaded ? ['Downloaded'] : c.installed ? ['Files missing'] : [])]
   return (
     <div className="card" role="group" aria-label="Choose a model">
-      <Picker label="Model" value={now.group} disabled={disabled} onChoose={(g) => onChoose(start(g))} items={models.map((m) => ({ value: m.group, label: m.model, tags: choices.some((c) => c.group === m.group && c.downloaded) ? ['Downloaded'] : [] }))} />
-      <Picker label="Version" value={now.id} disabled={disabled} onChoose={onChoose} items={versions.map((c) => ({ value: c.id, label: c.label, about: c.about, tags: tags(c), size: formatSize(c.bytes), level: c.level }))} />
+      <Picker label="Model" value={chosen ? now.group : ''} disabled={disabled} onChoose={(g) => onChoose(start(g))} items={models.map((m) => ({ value: m.group, label: m.model, tags: choices.some((c) => c.group === m.group && c.downloaded) ? ['Downloaded'] : [] }))} />
+      <Picker label="Version" value={chosen ? now.id : ''} disabled={disabled} onChoose={onChoose} items={versions.map((c) => ({ value: c.id, label: c.label, about: c.about, tags: tags(c), size: formatSize(c.bytes), level: c.level }))} />
       <div className="fits">{(['well', 'slow', 'too_big'] as const).map((l) => <span key={l}><LevelIcon level={l} />{FITS[l]}</span>)}</div>
       <p className="hint">Worked out from the graphics card and the memory of this device. Larger versions are more exact.</p>
+    </div>
+  )
+}
+
+/** Model files that are not in the menus. Strata says whether it can run them. */
+function OwnFiles({ mine, id, inUse, disabled, onChoose, onGone }: { mine: StrataChoice[]; id: string; inUse: string | null; disabled: boolean; onChoose: (id: string) => void; onGone: () => void }) {
+  const { busy, error, run } = useAction()
+  return (
+    <div className="card" role="group" aria-label="Your own model files">
+      <h2>Your own model files</h2>
+      <p className="hint">You have a model that is not in the menus, such as a changed version of one of them? Choose its folder or its .gguf file, and the engine says whether it can run it. All parts of a model must be in the same folder. Zorqel only reads your files. The window for choosing a folder shows no files, so it can look empty.</p>
+      {mine.length > 0 && <ul className="own-models">{mine.map((c) => <li key={c.id}>
+        <button type="button" className="link" aria-current={c.id === id} disabled={disabled} onClick={() => onChoose(c.id)}>{c.label}</button>{c.id === inUse ? <span className="tag">In use</span> : !c.downloaded && <span className="tag">Files missing</span>}<span className="grow" /><span className="size">{formatSize(c.bytes)}</span><LevelIcon level={c.level} />
+        {!c.installed && <button type="button" className="ghost" aria-label={`Remove ${c.label} from this list`} title="Only from this list. Your files stay." disabled={busy || disabled} onClick={() => void run(async () => { await call('strata.remove', { files: false, id: c.id }); onGone() })}><Icon name="close" /></button>}</li>)}</ul>}
+      <ErrorText text={error} />
+      <div className="row">{(['folder', 'file'] as const).map((kind) => <button key={kind} type="button" disabled={busy || disabled} onClick={() => void run(async () => { const added = await call('strata.addOwn', kind); if (added) onChoose(added) })}>{kind === 'folder' ? 'Choose a folder' : 'Choose a file'}</button>)}{busy && <span className="hint" role="status">Asking the engine…</span>}</div>
     </div>
   )
 }
@@ -77,7 +95,7 @@ function Other({ choice, state }: { choice: StrataChoice; state: StrataState }) 
 function Part({ part, use }: { part: StrataPart; use: string }) {
   return (
     <li><strong>{part.name}</strong><span>{part.size === null ? 'Size not known' : part.size ? formatSize(part.size) : 'Nothing to download'}</span>
-      <p>{use} Made by {part.by}. Licence: {part.licence}. <button type="button" className="link" onClick={() => void call('app.openLink', part.page).catch(() => {})}>See its page</button></p></li>
+      <p>{use} Made by {part.by}. Licence: {part.licence}. {part.page && <button type="button" className="link" onClick={() => void call('app.openLink', part.page).catch(() => {})}>See its page</button>}</p></li>
   )
 }
 
@@ -113,13 +131,15 @@ function Offer({ id, choice, said, busyNow, onFiles }: { id: string; choice: Str
     <section className="card" aria-label={offer.model.name}>
       <header><div><h2>{offer.model.name}</h2><p className="hint">{offer.reason}</p></div>
         <LevelIcon level={offer.level} /></header>
-      {fits && !offer.tested && <p className="hint">The files are checked, but nobody has run this version with Zorqel on such a graphics card yet. If it does not start, the model you have now goes on.</p>}
+      {fits && offer.mine && <p className="warn">{choice?.about}. Nobody checked this file, and Strata may not have tried it on your kind of graphics card. If it does not start, the model you have now goes on.</p>}
+      {fits && !offer.mine && !offer.tested && <p className="hint">The files are checked, but nobody has run this version with Zorqel on such a graphics card yet. If it does not start, the model you have now goes on.</p>}
       {said && <p className="warn" role="status">{said}</p>}
       {fits && offer.note && <p role="status">{offer.note}</p>}
-      {fits && <>
+      {offer.mine && !offer.downloaded && <p className="warn" role="status">The files are not where they were. Put them back, or choose the file again.</p>}
+      {fits && (!offer.mine || offer.downloaded) && <>
         {here ? <fieldset><legend>Model files</legend>
           <p role="status"><strong>Downloaded.</strong> The model is already here{offer.own ? '' : '. Zorqel only reads these files'}:</p>
-          <div className="row"><span className="mono">{offer.folder}</span>{!choice?.begun && <><button type="button" disabled={busy} onClick={() => { setOther(true); setReuse(false); setFolders({ get: offer.fresh, reuse: null }) }}>Use other files</button>{offer.own && <button type="button" className="danger" disabled={busy || busyNow} onClick={() => setRemoving(true)}>Delete the files</button>}</>}</div>
+          <div className="row"><span className="mono">{offer.folder}</span>{!choice?.begun && !offer.mine && <><button type="button" disabled={busy} onClick={() => { setOther(true); setReuse(false); setFolders({ get: offer.fresh, reuse: null }) }}>Use other files</button>{offer.own && <button type="button" className="danger" disabled={busy || busyNow} onClick={() => setRemoving(true)}>Delete the files</button>}</>}</div>
         </fieldset> : <fieldset><legend>Model files</legend>
           <label className="check"><input type="radio" name="files" checked={!reuse} onChange={() => setReuse(false)} /> Download them</label>
           <label className="check"><input type="radio" name="files" checked={reuse} onChange={() => setReuse(true)} /> Use files that I already have</label>
