@@ -41,7 +41,7 @@ describe('commands of the model', () => {
     const id = start(p.id), first = await waiting(id)
     expect(first.ask).toMatchObject({ reasons: ['It may install software.'], always: 'packages' })
     k.brain.reply({ id: first.ask!.id, decision: 'always' })
-    // The second package needs no answer. A package for the whole PC still does, and offers no "Always allow".
+    // The second package needs no answer. A package for the whole device still does, and offers no "Always allow".
     await k.app.waitFor(() => k.tools(id).some((t) => t.ask && t.ask.id !== first.ask!.id), 40_000)
     const third = await waiting(id)
     expect([third.target, third.ask!.always]).toEqual(['npm install -g nothing-of-this', undefined])

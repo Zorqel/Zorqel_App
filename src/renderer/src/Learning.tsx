@@ -39,7 +39,7 @@ export function NotesDialog({ project, projects, onClose }: { project: BrainProj
   const save = (n: ProjectNote, enabled: boolean) => void run(async () => { await call('brain.saveNote', { id: n.id, projectId: n.projectId, situation: n.situation, wrong: n.wrong, worked: n.worked, category: n.category, enabled }); await load() })
   return (
     <Dialog title={project ? `Notes for ${project.name}` : 'General lessons'} wide onClose={onClose}>
-      <p>{project ? 'After a fix that tests or a build confirmed, the main model writes a short lesson. Later tasks in this project get the few that fit. The model sees how many there are of each kind and can look up more.' : 'Lessons that hold in every project. They name no project, file or code. A model only gets one after you approved it, and only when its tags and words fit the task.'} Notes stay on this PC, except when a task uses a cloud model.</p>
+      <p>{project ? 'After a fix that tests or a build confirmed, the main model writes a short lesson. Later tasks in this project get the few that fit. The model sees how many there are of each kind and can look up more.' : 'Lessons that hold in every project. They name no project, file or code. A model only gets one after you approved it, and only when its tags and words fit the task.'} Notes stay on this device, except when a task uses a cloud model.</p>
       {notes?.length === 0 && <p className="empty">{project ? 'No notes yet.' : 'No general lessons yet.'}</p>}
       {kinds.length > 1 && <label>Show<select value={kind} onChange={(e) => setKind(e.target.value as NoteCategory | '')}><option value="">All ({notes!.length})</option>{kinds.map((c) => <option key={c} value={c}>{CATEGORIES[c]} ({notes!.filter((n) => n.category === c).length})</option>)}</select></label>}
       <ul className="notes-list">{notes?.filter((n) => !kind || n.category === kind).map((n) => (
@@ -157,7 +157,7 @@ export function ProgressView() {
             <li>Every task you started counts, also stopped and failed ones, and questions that cannot be verified.</li>
             <li>"Done alone" means: verified, with a local main model, and no advice, step plan or hand over from another model reached it. Notes may have helped.</li>
             <li>In step mode, a step counts when its test passed. "After a rescue" means that advice from another model reached the main model during the step.</li>
-            <li>Days follow this PC's clock, and weeks start on Monday. A task belongs to the day it was started.</li>
+            <li>Days follow this device's clock, and weeks start on Monday. A task belongs to the day it was started.</li>
             <li>A result you undid does not count as verified. Deleted tasks still count.</li></ul></details>
         </>}
       </div>

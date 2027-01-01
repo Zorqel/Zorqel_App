@@ -24,7 +24,7 @@ const local = (async (u: string | URL, init?: RequestInit) => {
   return new Response(Readable.toWeb(createReadStream(at, { start: from })) as ReadableStream, { status: from ? 206 : 200, headers: { 'content-length': String(statSync(at).size - from) } })
 }) as typeof fetch
 
-describe.skipIf(!model || !home)('Strata on this PC', () => {
+describe.skipIf(!model || !home)('Strata on this device', () => {
   let k: Awaited<ReturnType<typeof brainKit>>, s: Strata
   const note = (o: object) => { const line = JSON.stringify(o); console.log(line); if (log) appendFileSync(log, line + '\n') }
   const timed = async (what: string, run: () => Promise<unknown>) => { const at = Date.now(); await run(); note({ what, seconds: Math.round((Date.now() - at) / 100) / 10 }) }
@@ -38,7 +38,7 @@ describe.skipIf(!model || !home)('Strata on this PC', () => {
   }, 60_000)
   afterAll(async () => { await s?.dispose(); await k?.close() }, 60_000)
 
-  it('says what this PC can do, installs and answers', async () => {
+  it('says what this device can do, installs and answers', async () => {
     note({ verdict: await s.check() })
     if (!s.state().version) await timed('install and first start', () => s.install({ folder: model!, reuse: true })).catch((e) => { note({ failed: (e as Error).message, log: s.lines().slice(-30) }); throw e })
     // The database of this test is new, so an engine from an earlier run is not in its list of models yet.

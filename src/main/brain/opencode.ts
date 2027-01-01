@@ -22,7 +22,7 @@ export const RULES: Rule[] = [
   ...['*.env', '*.pem', '*.pfx', '*.p12'].map((r) => rule('deny', 'read', r)), rule('deny', 'edit', '.git/*'), rule('deny', 'edit', '*/.git/*')
 ]
 
-const system = (sandboxed: boolean): string => `You are the coding agent in Zorqel, a desktop app on the user's Windows PC. You work in one project folder.
+const system = (sandboxed: boolean): string => `You are the coding agent in Zorqel, a desktop app on the user's Windows device. You work in one project folder.
 
 How to work:
 1. Look at the files that matter before changing anything.
@@ -61,7 +61,7 @@ Try out what can be seen:
 Commands run in a sandbox:
 - They can read and write only this project and a temporary folder. The .git folder is read-only, so commits and other changes there are for the user.
 - There is no internet, except the package sites when you install packages. Install them for this project only, with npm install or a .venv, never globally.
-- If a command needs another web site, name it in the internet field, for example ["api.github.com"]. The user is asked. The home network and other programs on this PC cannot be reached.
+- If a command needs another web site, name it in the internet field, for example ["api.github.com"]. The user is asked. The home network and other programs on this device cannot be reached.
 - If a program cannot work in the sandbox, do not look for a way around it. Tell the user what to do by hand.` : ''}`
 
 /** Runs inside OpenCode. Adds the plan tool, replaces the command tool with one that Zorqel answers, and hides secrets from searches. */
@@ -211,7 +211,7 @@ export class OpenCodeEngine implements AgentEngine {
     }
   }
 
-  /** Other settings on this PC, such as company policy files, rank above ours. So the result is checked, not assumed. */
+  /** Other settings on this device, such as company policy files, rank above ours. So the result is checked, not assumed. */
   private async verify(folder: string): Promise<void> {
     if (this.verified.has(folder)) return
     const location = { directory: folder }
@@ -225,7 +225,7 @@ export class OpenCodeEngine implements AgentEngine {
     const at = rules.findLastIndex((r) => same(r, RULES[0]!))
     const intact = at >= 0 && RULES.every((r, i) => same(rules[at + i], r)) && rules.slice(at + RULES.length).every((r) => r.effect === 'deny')
     const extra = plugins.data.filter((p) => p.source.type !== 'builtin').map((p) => `${p.id}:${p.state.status}`)
-    if (!intact || extra.join() !== 'zorqel:active') throw new Error('OpenCode settings on this PC would change Zorqel\'s safety rules, so the task was not started. Look for a file in C:\\ProgramData\\opencode or a company policy.')
+    if (!intact || extra.join() !== 'zorqel:active') throw new Error('OpenCode settings on this device would change Zorqel\'s safety rules, so the task was not started. Look for a file in C:\\ProgramData\\opencode or a company policy.')
     this.verified.add(folder)
   }
 

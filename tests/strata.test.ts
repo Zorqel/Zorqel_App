@@ -97,7 +97,7 @@ describe('installing', () => {
     expect(kit.asked.some((a) => a.url.includes('control')), 'a finished file is not downloaded again').toBe(false)
   })
 
-  it('says what is wrong with the disk, the model files and the PC, before anything is downloaded', async () => {
+  it('says what is wrong with the disk, the model files and the device, before anything is downloaded', async () => {
     const { kit, make } = await setUp()
     await expect(make(['1.0.0'], { hardware: async () => ({ ...CARD, free: 1024 ** 3 }) }).install(kit.mine)).rejects.toThrow('not enough space')
     await expect(make(['1.0.0'], { hardware: async () => ({ ...CARD, cards: [] }) }).install(kit.mine)).rejects.toThrow('no graphics card')
@@ -417,7 +417,7 @@ describe('versions', () => {
 })
 
 const QWEN = FIRST
-describe('the PC', () => {
+describe('the device', () => {
   const card = (name: string, gb: number, driver = '32.0.15.8088') => ({ name, vendor: /RTX|GTX/.test(name) ? 'nvidia' as const : /Arc/.test(name) ? 'other' as const : 'amd' as const, memory: gb * 1024 ** 3, driver })
   const say = (cards: ReturnType<typeof card>[], memory = 32) => judge({ cards, processor: CARD.processor, memory: memory * 1024 ** 3, free: 1e12 }, QWEN)
 

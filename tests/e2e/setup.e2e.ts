@@ -17,7 +17,7 @@ test('nothing runs before the notice was read, and chats need no setup', async (
   const { page } = app
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByRole('button', { name: 'Open settings' }).click()
-  await addConnection('My PC')
+  await addConnection('My device')
   await page.getByRole('button', { name: 'Brain' }).click()
   await page.getByRole('button', { name: 'Add a project folder' }).click()
   await page.getByRole('dialog').getByLabel('Folder').fill(folder)

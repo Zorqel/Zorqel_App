@@ -82,7 +82,7 @@ export class Sandbox {
     }
     const support = await this.ask()
     // The older kind would change the permissions of the user's own files, so it is not used.
-    if (support.tier !== 'base-container' || support.needsDaclAugmentation) return off(`Windows does not support the sandbox on this PC yet.${support.error ? ` Windows says: ${support.error}.` : ''} It needs Windows 11, version 24H2 or newer, with current updates.`)
+    if (support.tier !== 'base-container' || support.needsDaclAugmentation) return off(`Windows does not support the sandbox on this device yet.${support.error ? ` Windows says: ${support.error}.` : ''} It needs Windows 11, version 24H2 or newer, with current updates.`)
     const id = `check-${randomUUID()}`, box = this.box(id), folder = path.join(box, 'project'), canary = path.join(this.home, `${id}.txt`), word = randomUUID()
     mkdirSync(folder, { recursive: true })
     writeFileSync(canary, word)

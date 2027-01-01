@@ -12,13 +12,13 @@ export function useShare(): ShareState | null {
 
 const nameOf = (n: ShareNetwork) => `${n.id} (${n.address})${n.encrypted ? ', encrypted' : ''}`
 
-/** Settings, Models: the user's other devices can use the model on this PC. */
+/** Settings, Models: the user's other devices can use the model on this device. */
 export function SharePart({ model }: { model: string }) {
   const state = useShare()
   const [chosen, setChosen] = useState<string | null>(null)
   const [asking, setAsking] = useState(false)
   const { busy, error, run } = useAction()
-  // The networks of a PC change without a message, so they are read again now and then.
+  // The networks of a device change without a message, so they are read again now and then.
   const [networks, setNetworks] = useState<ShareNetwork[]>([])
   useEffect(() => {
     const read = () => void call('share.get').then((s) => setNetworks(s.networks), () => {})
@@ -32,7 +32,7 @@ export function SharePart({ model }: { model: string }) {
     <section className="card" aria-label="Sharing">
       <header><div><h2>Share this model</h2><p className="hint">Your other devices can use it, for example Zorqel on a laptop. They reach only the model, never your chats, files, tools or settings.</p></div>
         <span className={`tag ${state.status === 'on' ? 'allowed' : state.status === 'failed' ? 'not_allowed' : ''}`}>{{ off: 'Off', on: 'On', waiting: 'Waiting', failed: 'Not working' }[state.status]}</span></header>
-      {state.on ? <On state={state} model={model} /> : networks.length === 0 ? <p>This PC is in no network where it could be shared.</p> : <>
+      {state.on ? <On state={state} model={model} /> : networks.length === 0 ? <p>This device is in no network where it could be shared.</p> : <>
         <label>Network
           <select value={network?.id} onChange={(e) => setChosen(e.target.value)}>{networks.map((n) => <option key={n.id} value={n.id}>{nameOf(n)}</option>)}</select></label>
         <Port state={state} />
@@ -43,7 +43,7 @@ export function SharePart({ model }: { model: string }) {
         <Dialog title="Share this model?" onClose={() => setAsking(false)}>
           <p>Devices in <strong>{network.id}</strong> can then use the model, but only with the key that Zorqel shows you.</p>
           {network.encrypted ? <p>Tailscale encrypts the connection.</p> : <p className="warn">This connection is not encrypted. Somebody in the same network could read the messages and the key. Use it only in a network that you trust. Between different networks, or to have it encrypted, Tailscale is the better way.</p>}
-          <p>Windows may ask whether Zorqel may use the network. Allow it only for the kind of network you use. Without that, other devices cannot reach this PC. Zorqel changes nothing in the firewall itself.</p>
+          <p>Windows may ask whether Zorqel may use the network. Allow it only for the kind of network you use. Without that, other devices cannot reach this device. Zorqel changes nothing in the firewall itself.</p>
           <p>While sharing is on, closing the window does not end Zorqel. It stays next to the clock, and "Quit" there ends it.</p>
           <footer><button type="button" data-focus onClick={() => setAsking(false)}>Cancel</button><button type="button" className="primary" onClick={() => { setAsking(false); void run(() => call('share.on', { network: network.id })) }}>Turn on</button></footer>
         </Dialog>
@@ -119,7 +119,7 @@ function On({ state, model }: { state: ShareState; model: string }) {
       <Port state={state} />
       <div><p className="label">Devices</p>
         {state.devices.length === 0 ? <p className="hint">No device has used it since Zorqel was started.</p> : <ul className="parts" aria-label="Devices">{state.devices.map((d) => <li key={d.address}><strong className="mono">{d.address}</strong><span>{d.active ? 'Working now' : ago(now - d.last)}</span></li>)}</ul>}</div>
-      <label className="check"><input type="checkbox" checked={state.keepAwake} onChange={(e) => { const keepAwake = e.target.checked; void run(() => call('share.choose', { keepAwake })) }} /> Keep this PC awake while sharing</label>
+      <label className="check"><input type="checkbox" checked={state.keepAwake} onChange={(e) => { const keepAwake = e.target.checked; void run(() => call('share.choose', { keepAwake })) }} /> Keep this device awake while sharing</label>
       {state.startWithWindows !== null && <label className="check"><input type="checkbox" checked={state.startWithWindows} onChange={(e) => { const startWithWindows = e.target.checked; void run(() => call('share.choose', { startWithWindows })) }} /> Start Zorqel with Windows, next to the clock</label>}
       <ErrorText text={error} />
       <div className="row"><button type="button" disabled={busy} onClick={() => void run(() => call('share.off'))}>Turn off sharing</button><NewKey onDone={() => setKey(null)} /></div>

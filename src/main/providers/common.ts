@@ -100,8 +100,8 @@ export function networkError(error: unknown, secret: string | null, started: boo
   if (started) return new ModelError('dropped', 'The connection was lost before the reply finished. The part that arrived is kept.', detail)
   if (/CERT|SSL|TLS/i.test(detail)) return new ModelError('offline', 'A secure connection could not be made. Check the address and the server certificate.', detail)
   if (/ENOTFOUND|EAI_AGAIN|NAME_NOT_RESOLVED/i.test(detail)) return new ModelError('offline', 'The server name could not be found. Check the address, and that your network or VPN is connected.', detail)
-  if (own && /ECONNREFUSED|CONNECTION_REFUSED/i.test(detail)) return new ModelError('offline', 'The PC answers, but no model server is running at this address. Start the server, or check the port.', detail)
-  if (own) return new ModelError('offline', 'Your server could not be reached. The PC may be off or asleep, or the network or VPN is not connected.', detail)
+  if (own && /ECONNREFUSED|CONNECTION_REFUSED/i.test(detail)) return new ModelError('offline', 'The device answers, but no model server is running at this address. Start the server, or check the port.', detail)
+  if (own) return new ModelError('offline', 'Your server could not be reached. The device may be off or asleep, or the network or VPN is not connected.', detail)
   return new ModelError('offline', 'The server could not be reached. Check that it is running and that the address is correct.', detail)
 }
 

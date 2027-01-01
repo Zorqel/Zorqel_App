@@ -29,7 +29,7 @@ export class Vault {
     try {
       plain = await this.cipher.decrypt(Buffer.from(entry, 'base64'))
     } catch {
-      throw new Error('Windows could not unlock a saved key. This happens if the data was copied from another PC or user. Please enter the key again.')
+      throw new Error('Windows could not unlock a saved key. This happens if the data was copied from another device or user. Please enter the key again.')
     }
     if (plain.renew && this.entries[id] === entry) await this.set(id, plain.text)
     return plain.text

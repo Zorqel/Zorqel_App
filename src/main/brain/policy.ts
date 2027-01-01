@@ -60,7 +60,7 @@ const INSTALLS = 'It may install software.'
 const FOR_PROJECT = /^(npm|pnpm|yarn|bun)(\.cmd)?\s+(i|in|install|ci|add)\b|^yarn\s*$|^(\S*[\\/])?pip3?(\.exe)?\s+install\b|^(\S*[\\/])?(python3?|py)(\.exe)?\s+(-\d\S*\s+)?-m\s+pip\s+install\b|^uv\s+(add|sync|pip\s+install)\b|^poetry\s+(add|install)\b|^cargo\s+(add|update)\b|^go\s+get\b|^(bundle|composer)\s+(install|require|add)\b|^dotnet\s+(add|restore)\b/i
 const VENV = /^(\S*[\\/])?(python3?|py)(\.exe)?\s+(-\d\S*\s+)?-m\s+venv\s+[\w.\\/:-]+$/i
 const partsOf = (command: string): string[] => command.split(/;|&&|\|\|?|\r?\n/).map((s) => s.trim().replace(/^&\s*/, '').replace(/^"([^"]+)"/, (_m, p: string) => p.replaceAll(' ', '_'))).filter(Boolean)
-/** False for everything that is installed for the whole PC, or comes from somewhere else. */
+/** False for everything that is installed for the whole device, or comes from somewhere else. */
 function onlyForProject(command: string): boolean {
   const risky = partsOf(command).filter((p) => RISKS[1]![0].test(p))
   return risky.length > 0 && risky.every((p) => FOR_PROJECT.test(p) && !/(^|\s)(-g|--global|--location|--prefix|--target|-t|--root|--user|--index-url|-i|--extra-index-url|--find-links|-f|--registry|--source|--break-system-packages)(=|\s|$)|git\+|:\/\/|\bfile:/i.test(p))

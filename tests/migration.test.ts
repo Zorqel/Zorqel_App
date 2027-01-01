@@ -7,7 +7,7 @@ import { Db, MIGRATIONS } from '../src/main/db'
 it('upgrades a database from version 0.1.0 and keeps everything in it', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'zorqel-migrate-')), file = path.join(dir, 'zorqel.db')
   const old = new Db(file, MIGRATIONS.slice(0, 1))
-  old.run("INSERT INTO connections VALUES ('c', 'My PC', 'custom', 'http://pc:8080/v1', 1)")
+  old.run("INSERT INTO connections VALUES ('c', 'My device', 'custom', 'http://pc:8080/v1', 1)")
   old.run("INSERT INTO models (id, connection_id, model_id, name, source) VALUES ('m', 'c', 'x', 'X', 'fetched')")
   old.run("INSERT INTO chats (id, title, created_at, updated_at) VALUES ('h', 'Hello', 1, 1)")
   old.run("INSERT INTO messages (id, chat_id, role, text, status, created_at) VALUES ('a', 'h', 'user', 'keep me', 'complete', 1)")
@@ -71,7 +71,7 @@ it('upgrades a database from version 0.3', () => {
 it('upgrades a database from version 0.4 with its models and tool servers', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'zorqel-migrate-')), file = path.join(dir, 'zorqel.db')
   const old = new Db(file, MIGRATIONS.slice(0, 4))
-  old.run("INSERT INTO connections VALUES ('c', 'My PC', 'custom', 'http://pc:8080/v1', 1)")
+  old.run("INSERT INTO connections VALUES ('c', 'My device', 'custom', 'http://pc:8080/v1', 1)")
   old.run("INSERT INTO models (id, connection_id, model_id, name, source) VALUES ('m', 'c', 'x', 'X', 'fetched')")
   old.run("INSERT INTO mcp_servers VALUES ('s', 'mine', 'stdio', 'node', '[\"a.js\"]', '', 1, 1)")
   old.close()
@@ -85,7 +85,7 @@ it('upgrades a database from version 0.4 with its models and tool servers', () =
 it('removes everything about training from a 0.5 database, and keeps notes, tasks and models', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'zorqel-migrate-')), file = path.join(dir, 'zorqel.db')
   const old = new Db(file, MIGRATIONS.slice(0, 5))
-  old.run("INSERT INTO connections VALUES ('c', 'My PC', 'custom', 'http://pc:8080/v1', 1)")
+  old.run("INSERT INTO connections VALUES ('c', 'My device', 'custom', 'http://pc:8080/v1', 1)")
   old.run("INSERT INTO models (id, connection_id, model_id, name, source) VALUES ('m', 'c', 'x', 'X', 'fetched')")
   old.run("INSERT INTO route_permissions (model_ref, status, reason) VALUES ('m', 'allowed', 'r')")
   old.run("INSERT INTO projects (id, name, folder, mode, local_only, created_at) VALUES ('p', 'App', 'C:/app', 'ask', 0, 1)")

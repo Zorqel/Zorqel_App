@@ -84,7 +84,7 @@ function ServerPanel({ model, onInfo }: { model: Model; onInfo: (i: ServerInfo) 
         {!facts.some(([, v]) => v) && <p className="hint">This server does not offer llama.cpp's info pages. Chat and Brain work without them.</p>}
       </>}
       <RemoteMonitor modelRef={model.id} />
-      <p className="hint">{model.connectionId === BUILT_IN ? 'Only shown here. You change context, drafting, pictures and memory in Settings, under Models.' : 'Only shown here. Context size, GPU and memory options can only be changed on the PC that runs the server.'}</p>
+      <p className="hint">{model.connectionId === BUILT_IN ? 'Only shown here. You change context, drafting, pictures and memory in Settings, under Models.' : 'Only shown here. Context size, GPU and memory options can only be changed on the device that runs the server.'}</p>
     </section>
   )
 }

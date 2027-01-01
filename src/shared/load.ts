@@ -77,5 +77,5 @@ export const sameLoad = (a: LoadSettings, b: LoadSettings): boolean => LOAD_FIEL
 export const chosenLoad = (s: LoadSettings): Partial<LoadSettings> => Object.fromEntries(LOAD_FIELDS.filter(({ key }) => s[key] !== null).map(({ key }) => [key, s[key]]))
 export const loadText = (f: LoadField, v: Value | null): string => (v === null ? 'Recommended' : f.choices?.find(([c]) => c === v)?.[1] ?? (f.key === 'reserve' ? `${v} MiB` : typeof v === 'number' ? v.toLocaleString('en-US') : String(v)))
 
-/** Measured on this PC. Speeds are in tokens per second. */
+/** Measured on this device. Speeds are in tokens per second. */
 export interface Measured { at: number; settings: LoadSettings; /** Memory was short, so it ran with less than chosen. */ lowered: boolean; reading: number; code: number; text: number }

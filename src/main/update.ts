@@ -63,7 +63,7 @@ export class Updater {
 
   async check(): Promise<UpdateState> {
     let res: Response
-    // GitHub sees the address of this PC, as any web site does. Nothing else is sent.
+    // GitHub sees the address of this device, as any web site does. Nothing else is sent.
     try { res = await this.fetch(this.feed.latest, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'Zorqel' }, signal: AbortSignal.timeout(20_000) }) } catch { throw new Error('GitHub could not be reached. Try again later.') }
     if (!res.ok) throw new Error(res.status === 403 || res.status === 429 ? 'GitHub allows only some requests per hour. Try again later.' : `GitHub answered with an error (${res.status}).`)
     const r = RELEASE.safeParse(await res.json().catch(() => null))

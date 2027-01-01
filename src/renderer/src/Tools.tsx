@@ -47,7 +47,7 @@ export function ToolMenu({ servers, scope, place, project, onProject, noTools, o
           ))}
         </ul>
         {!servers.length && <p className="hint">No tool servers yet. Settings has ready-made ones, such as Python, files and a browser.</p>}
-        <p className="hint">Tool servers are on or off for all chats and tasks. "Always allow" covers all tools of a server everywhere, until you choose "Ask" again.{project && ' For files and commands it covers this project, inside its folder. Zorqel still asks before it deletes, installs software on your PC, pushes, uses the network or leaves the folder, as far as it recognises that.'}</p>
+        <p className="hint">Tool servers are on or off for all chats and tasks. "Always allow" covers all tools of a server everywhere, until you choose "Ask" again.{project && ' For files and commands it covers this project, inside its folder. Zorqel still asks before it deletes, installs software on your device, pushes, uses the network or leaves the folder, as far as it recognises that.'}</p>
         <ErrorText text={error} />
         <footer><button type="button" onClick={() => { setOpen(false); onOpenSettings() }}>More tools</button><button type="button" className="primary" onClick={() => setOpen(false)}>Done</button></footer>
       </Dialog>}

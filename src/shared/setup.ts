@@ -53,7 +53,7 @@ export const agentContext = (m: { contextSize: number | null; setup: ModelSetup 
 /** Set when the user's limit is higher than what the running server gives. */
 export const limitWarning = (m: { name: string; connectionId?: string; contextSize: number | null; contextLive: boolean; setup: ModelSetup }): string | null =>
   m.contextLive && m.contextSize !== null && m.setup.contextLimit !== null && m.setup.contextLimit > m.contextSize
-    ? `The context limit for ${m.name} is ${m.setup.contextLimit.toLocaleString('en-US')} tokens in Zorqel, but the server gives only ${m.contextSize.toLocaleString('en-US')}. Zorqel uses the server's value. ${m.connectionId === BUILT_IN ? 'You can change the context in Settings, under Models.' : 'Context size, GPU and memory options can only be changed on the PC that runs the server.'}` : null
+    ? `The context limit for ${m.name} is ${m.setup.contextLimit.toLocaleString('en-US')} tokens in Zorqel, but the server gives only ${m.contextSize.toLocaleString('en-US')}. Zorqel uses the server's value. ${m.connectionId === BUILT_IN ? 'You can change the context in Settings, under Models.' : 'Context size, GPU and memory options can only be changed on the device that runs the server.'}` : null
 
 /** A rough count, for when the server cannot count. */
 export const estimateTokens = (text: string): number => Math.ceil(text.length / 4)

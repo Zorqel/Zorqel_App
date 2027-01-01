@@ -71,7 +71,7 @@ export function ChatView({ chat, project, messages, connections, models, servers
       <div className="scroll" ref={scroll} tabIndex={-1} onScroll={(e) => { const s = e.currentTarget; follow.current = s.scrollHeight - s.scrollTop - s.clientHeight < 60 }}>
         {messages.length === 0
           ? <div className="welcome"><Mark />
-              {models.length ? <h2>What are you working on?</h2> : <><h2>Connect your first model</h2><p>Zorqel works with models on your own PC or network, and with cloud providers through your API key.</p><button type="button" className="primary" onClick={() => onOpenSettings()}>Open settings</button></>}
+              {models.length ? <h2>What are you working on?</h2> : <><h2>Connect your first model</h2><p>Zorqel works with models on your own device or network, and with cloud providers through your API key.</p><button type="button" className="primary" onClick={() => onOpenSettings()}>Open settings</button></>}
             </div>
           : <ol className="log" aria-label="Conversation">{messages.map((m) => <Entry key={m.id} message={m} running={running} speed={m.status === 'streaming' ? speed : null} onPreview={onPreview}
               onRetry={() => { follow.current = true; void run(async () => { if (!modelRef) throw new Error('Choose a model first.'); await call('chats.retry', { messageId: m.id, modelRef }); await reload(m.chatId) }) }}

@@ -90,7 +90,7 @@ function ConnectionDialog({ connection, reload, onClose }: { connection: Connect
           <input type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" placeholder={connection?.hasKey && !clearKey ? 'Saved. Leave empty to keep it.' : ''} required={type !== 'custom' && !connection?.hasKey} />
         </label>
         {connection?.hasKey && <label className="check"><input type="checkbox" checked={clearKey} onChange={(e) => setClearKey(e.target.checked)} /> Remove the saved key</label>}
-        {plain && !vpn && <p className="warn">This server is not on this PC and uses http, so messages{key || connection?.hasKey ? ' and your key' : ''} are not encrypted on the network. Others there could read them. Use https or a VPN.</p>}
+        {plain && !vpn && <p className="warn">This server is not on this device and uses http, so messages{key || connection?.hasKey ? ' and your key' : ''} are not encrypted on the network. Others there could read them. Use https or a VPN.</p>}
         {plain && <label className="check"><input type="checkbox" checked={vpn} onChange={(e) => setVpn(e.target.checked)} />I reach this server through a VPN, which encrypts the connection</label>}
         <details><summary>Waiting times</summary><div className="grid"><label>First answer, seconds<input type="number" min={5} max={7200} value={first} placeholder="600" onChange={(e) => setFirst(e.target.value)} /></label><label>Pause during an answer, seconds<input type="number" min={5} max={7200} value={idle} placeholder="180" onChange={(e) => setIdle(e.target.value)} /></label></div>
           <p className="hint">After this time Zorqel ends the request. A large model can need minutes to load, or to read a long conversation.</p></details>
@@ -118,7 +118,7 @@ function ConnectionCard({ connection, models, reload, onEdit }: { connection: Co
   return (
     <section className="card" aria-label={connection.name}>
       <header>
-        <div><h2>{connection.name}</h2>{builtIn ? <p className="hint">It runs on this PC. Start, stop or delete it under "Models".</p> : <p className="hint mono">{connection.baseUrl}</p>}</div>
+        <div><h2>{connection.name}</h2>{builtIn ? <p className="hint">It runs on this device. Start, stop or delete it under "Models".</p> : <p className="hint mono">{connection.baseUrl}</p>}</div>
         {!builtIn && <div className="row">
           <button type="button" disabled={busy} onClick={() => void run(async () => setResult(await call('connections.test', connection.id)))}>Test</button>
           <button type="button" disabled={busy} onClick={() => void run(async () => { setResult(await call('connections.refreshModels', connection.id)); await reload() })}>Refresh models</button>
@@ -126,7 +126,7 @@ function ConnectionCard({ connection, models, reload, onEdit }: { connection: Co
           <button type="button" className="danger" onClick={() => setRemoving(true)}>Remove</button>
         </div>}
       </header>
-      {isExposed(connection) && <p className="warn">Not encrypted: this server is not on this PC and uses http. If you reach it through a VPN, confirm that under Edit.</p>}
+      {isExposed(connection) && <p className="warn">Not encrypted: this server is not on this device and uses http. If you reach it through a VPN, confirm that under Edit.</p>}
       {busy && <p className="hint" role="status">Contacting the server…</p>}
       {result && !busy && <p className={result.ok ? 'good' : 'error'} role="status">{result.message}</p>}
       <ErrorText text={error} />
@@ -216,7 +216,7 @@ function Tools({ servers }: { servers: McpServer[] }) {
   const { error, run } = useAction()
   return (
     <>
-      <div className="intro"><p>Tool servers use the Model Context Protocol (MCP). They work in Chat and in Brain. Zorqel asks before a tool runs, unless you chose to always allow its server. A server on this PC is a program with the same access as you have.</p></div>
+      <div className="intro"><p>Tool servers use the Model Context Protocol (MCP). They work in Chat and in Brain. Zorqel asks before a tool runs, unless you chose to always allow its server. A server on this device is a program with the same access as you have.</p></div>
       <ErrorText text={error} />
       <Presets servers={servers} />
       <div className="intro"><h2>Your own servers</h2><button type="button" onClick={() => setEditing('new')}>Add tool server</button></div>
@@ -300,7 +300,7 @@ function PresetDialog({ preset: p, server, onClose }: { preset: McpPreset; serve
         <p>{p.about}</p>
         <p className="hint">Made by {p.by}. {link(p.source, 'About it')}</p>
         {p.needs === 'web' ? <p>This is an online service. When a model uses it, your question or search goes to <span className="mono">{p.runs}</span>.</p>
-          : <p>This runs a program on your PC, with your access rights. The first time, it is downloaded:<br /><span className="mono">{p.runs}</span></p>}
+          : <p>This runs a program on your device, with your access rights. The first time, it is downloaded:<br /><span className="mono">{p.runs}</span></p>}
         {p.note && <p className="warn">{p.note}</p>}
         {p.option?.kind === 'folder' && <label>{p.option.label}<span className="row nowrap"><input value={option} required onChange={(e) => setOption(e.target.value)} placeholder="C:\Projects\my-app" /><button type="button" onClick={() => void run(async () => { const f = await call('brain.pickFolder'); if (f) setOption(f) })}>Browse</button></span></label>}
         {p.option?.kind === 'token' && <label>{p.option.label}<input type="password" autoComplete="off" value={option} required={!saved} placeholder={saved ? 'Saved. Leave empty to keep it.' : ''} onChange={(e) => setOption(e.target.value)} /><span className="hint">{p.option.help} {p.option.link && link(p.option.link, 'Make a token')}. It is encrypted like your API keys.</span></label>}
@@ -341,7 +341,7 @@ function ServerDialog({ server, onClose }: { server: McpServer | null; onClose: 
         })
       }}>
         <label>Name<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} /></label>
-        <label>Type<select value={transport} onChange={(e) => setTransport(e.target.value as 'stdio' | 'http')}><option value="stdio">Program on this PC</option><option value="http">Web address</option></select></label>
+        <label>Type<select value={transport} onChange={(e) => setTransport(e.target.value as 'stdio' | 'http')}><option value="stdio">Program on this device</option><option value="http">Web address</option></select></label>
         {transport === 'stdio'
           ? <><label>Program<input value={command} onChange={(e) => setCommand(e.target.value)} required placeholder="npx" spellCheck={false} /></label><label>Arguments, one per line<textarea rows={3} value={args} onChange={(e) => setArgs(e.target.value)} spellCheck={false} /></label></>
           : <label>Address<input value={url} onChange={(e) => setUrl(e.target.value)} required placeholder="https://" spellCheck={false} /></label>}
@@ -374,7 +374,7 @@ function General({ settings, onSettings, models, connections }: Props) {
       <h3>About</h3>
       <p>Zorqel {info?.version}, free and open source under the MIT licence. It collects no usage data. Messages go only to the servers you connect. How it looks for updates is described above.</p>
       <p className="hint">Your data is stored in <span className="mono">{info?.dataFolder}</span></p>
-      <p className="hint">Keys are encrypted for your Windows account. This protects them from other users of this PC, but not from harmful software running under your own account.</p>
+      <p className="hint">Keys are encrypted for your Windows account. This protects them from other users of this device, but not from harmful software running under your own account.</p>
       {info && !info.encryption && <p className="error">Windows encryption is not available, so keys cannot be saved.</p>}
       <ErrorText text={error} />
     </div>
@@ -441,7 +441,7 @@ function BrainTab({ settings, onSettings, models, connections }: Props) {
       <section className="form"><h3>Project notes</h3>
         <label>Room for notes that are added to a task, tokens<input type="number" required min={100} max={8000} value={values.noteTokens} onChange={(e) => { setSaved(false); setValues({ ...values, noteTokens: e.target.value }) }} /></label>
         <label className="check"><input type="checkbox" checked={notes} onChange={(e) => { setSaved(false); setNotes(e.target.checked) }} />Save lessons from verified fixes as project notes, and let the model use them in later tasks</label>
-        <p className="hint">The model gets at most three fitting notes and general lessons per task. It can look up more by kind when it needs them. General lessons are only used after you approve them. Notes are text on this PC. They are only given to a model as background. Zorqel never trains or changes a model with them, in line with the providers' terms as we read them.</p>
+        <p className="hint">The model gets at most three fitting notes and general lessons per task. It can look up more by kind when it needs them. General lessons are only used after you approve them. Notes are text on this device. They are only given to a model as background. Zorqel never trains or changes a model with them, in line with the providers' terms as we read them.</p>
       </section>
       <ErrorText text={error} />
       <div className="row"><button className="primary" disabled={busy}>Save</button><button type="button" onClick={() => { setSaved(false); setValues(text(BRAIN_DEFAULTS)); setNotes(BRAIN_DEFAULTS.notes); setAuto(BRAIN_DEFAULTS.rescueAuto); setFinal(BRAIN_DEFAULTS.finalCheck); setEyes(BRAIN_DEFAULTS.eyes); setAskFirst(BRAIN_DEFAULTS.askFirst) }}>Fill in the defaults</button>{saved && <span className="hint" role="status">Saved</span>}</div>

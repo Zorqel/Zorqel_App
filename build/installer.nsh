@@ -3,7 +3,7 @@
   !define ZORQEL_DATA "$APPDATA\Zorqel"
 !endif
 
-; The model that runs on this PC and its engine. They are large, so they are not in the folder that Windows may copy to other PCs.
+; The model that runs on this device and its engine. They are large, so they are not in the folder that Windows may copy to other devices.
 !ifndef ZORQEL_LARGE
   !define ZORQEL_LARGE "$LOCALAPPDATA\Zorqel"
 !endif
@@ -37,7 +37,7 @@
       Delete "${ZORQEL_DATA}\data\windows-sandbox-by-zorqel.txt"
     keepFeature:
   ${endIf}
-  ; Python, Node.js and Git that Zorqel got. Projects may still use them, so this is a question. Nothing else on the PC was changed.
+  ; Python, Node.js and Git that Zorqel got. Projects may still use them, so this is a question. Nothing else on the device was changed.
   ${if} ${FileExists} "${ZORQEL_DATA}\data\tools\*.*"
     MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete the tools that Zorqel got for your projects (Python, Node.js or Git)?$\r$\n$\r$\nPrograms that were made with them stop working, for example a project with a .venv folder. Choose No to keep them." /SD IDNO IDNO keepTools
       RMDir /r "${ZORQEL_DATA}\data\tools"
@@ -46,7 +46,7 @@
   ; Only the two folders that Zorqel makes there. A model on another drive, and files that the user already had, stay.
   ${if} ${FileExists} "${ZORQEL_LARGE}\s\*.*"
   ${orIf} ${FileExists} "${ZORQEL_LARGE}\models\*.*"
-    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete the model on this PC and its engine? They can take more than 30 GB.$\r$\n$\r$\nA model that Zorqel put on another drive stays there, in the folder $\"Zorqel models$\". Model files that you already had stay too." /SD IDNO IDNO keepLarge
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete the model on this device and its engine? They can take more than 30 GB.$\r$\n$\r$\nA model that Zorqel put on another drive stays there, in the folder $\"Zorqel models$\". Model files that you already had stay too." /SD IDNO IDNO keepLarge
       RMDir /r "${ZORQEL_LARGE}\s"
       RMDir /r "${ZORQEL_LARGE}\models"
       RMDir "${ZORQEL_LARGE}"

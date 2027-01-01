@@ -193,7 +193,7 @@ describe('a task whose result can be seen', () => {
     expect(() => k.brain.tryouts.picture(t.pictures[0]!.id)).toThrow('no longer exists')
   })
 
-  it('warns when memory is short next to the built-in model, and does not start a test when the PC could freeze', async () => {
+  it('warns when memory is short next to the built-in model, and does not start a test when the device could freeze', async () => {
     const p = k.project({}), before = k.brain.room
     k.kit.page = fakePage([])
     try {

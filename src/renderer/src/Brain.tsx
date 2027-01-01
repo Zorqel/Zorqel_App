@@ -134,7 +134,7 @@ function ProjectSettings({ project, onClose, reload }: { project: BrainProject; 
         <label>Name<input value={p.name} maxLength={200} onChange={(e) => setP({ ...p, name: e.target.value })} /></label>
         <p className="hint mono">{p.folder}</p>
         <div className="grid">{(['edits', 'shell', 'packages'] as const).map((k) => <label key={k}>{{ edits: 'Change files', shell: 'Run commands', packages: 'Install packages' }[k]}<select value={p[k]} onChange={(e) => setP({ ...p, [k]: e.target.value as Rules['edits'] })}><option value="ask">Ask</option><option value="always">Always allow</option></select></label>)}</div>
-        <p className="hint">Zorqel always asks when it notices that a step may delete files, reach outside the folder, install software on your PC, push code or use the network. Packages go only into this project and run only in the sandbox, but a harmful one could send files of the project away while it is installed. Zorqel recognises common commands, but it cannot see what a script does.</p>
+        <p className="hint">Zorqel always asks when it notices that a step may delete files, reach outside the folder, install software on your device, push code or use the network. Packages go only into this project and run only in the sandbox, but a harmful one could send files of the project away while it is installed. Zorqel recognises common commands, but it cannot see what a script does.</p>
         {p.shell === 'ask' && <fieldset><legend>Commands that may run without asking</legend>
           {p.commands.length ? <ul className="commands">{p.commands.map((c) => <li key={c}><code>{c}</code><button type="button" className="ghost" aria-label={`Remove ${c}`} onClick={() => setP({ ...p, commands: p.commands.filter((x) => x !== c) })}><Icon name="close" /></button></li>)}</ul> : <p className="hint">None yet. Only an exact match runs without asking.</p>}
           <span className="row nowrap"><input aria-label="Command to add" className="mono" value={command} placeholder="npm test" onChange={(e) => setCommand(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } }} /><button type="button" disabled={!command.trim()} onClick={add}>Add</button></span>
@@ -286,7 +286,7 @@ function Approval({ step, project, servers, reload }: { step: ToolStep; project:
   const covers = ask.always === 'edits' ? `all changes to files in ${project.name}, but Zorqel still asks before it deletes one or leaves the folder`
     : ask.always === 'sites' ? `${step.tool === 'find_pictures' ? 'searching and getting pictures from Wikimedia Commons' : 'getting files from this web site'} in ${project.name}. You can take it back in the project settings`
     : ask.always === 'packages' ? `packages for ${project.name} from sites such as PyPI and npm. They stay in this project and run only in the sandbox, but a harmful one could send files of the project away`
-    : ask.always === 'shell' ? `all commands in ${project.name}, but Zorqel still asks when it notices that one deletes, installs software on your PC, pushes, uses the network or leaves the folder`
+    : ask.always === 'shell' ? `all commands in ${project.name}, but Zorqel still asks when it notices that one deletes, installs software on your device, pushes, uses the network or leaves the folder`
     : `all tools of ${servers.find((s) => s.id === ask.always)?.name ?? 'this server'}, in every chat and task`
   const command = step.tool === 'shell' || step.tool === 'start_test'
   return (

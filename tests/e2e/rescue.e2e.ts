@@ -24,7 +24,7 @@ test.beforeAll(async () => {
   fake = await startFake(); app = await launch(dir)
   const { page } = app
   await page.getByRole('button', { name: 'Open settings' }).click()
-  await addConnection('My PC')
+  await addConnection('My device')
   await page.getByRole('button', { name: 'Brain', exact: true }).click()
   await page.getByRole('button', { name: 'Add a project folder' }).click()
   await page.getByRole('dialog').getByLabel('Folder').fill(sample)

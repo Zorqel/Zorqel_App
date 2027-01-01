@@ -22,7 +22,7 @@ export function judgeWindows(w: WindowsInfo | null): Verdict {
   const name = `Windows ${w.build >= 22000 ? '11' : '10 or older'}${w.release ? ` ${w.release}` : ''}, build ${w.build}.${w.revision}`
   if (!/^(AMD64|x64)$/i.test(w.arch)) return { state: 'unsupported', text: `${name}, on a ${w.arch} processor. The sandbox needs a 64-bit Intel or AMD processor.` }
   if (w.build < 22000) return { state: 'unsupported', text: `${name}. The sandbox needs Windows 11, version 24H2 or newer.` }
-  if (w.build < 26100) return { state: 'action', text: `${name}. The sandbox needs version 24H2 or newer. Windows Update offers it when this PC can run it.` }
+  if (w.build < 26100) return { state: 'action', text: `${name}. The sandbox needs version 24H2 or newer. Windows Update offers it when this device can run it.` }
   const first = FIRST[w.build]
   if (first === undefined) return { state: 'unknown', text: `${name}. Zorqel does not know this version yet. The test below decides.` }
   return w.revision >= first ? { state: 'ready', text: `${name}.` } : { state: 'action', text: `${name}. The sandbox needs at least ${w.build}.${first}, so some Windows updates are missing.` }

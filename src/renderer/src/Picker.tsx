@@ -4,7 +4,7 @@ import { Icon } from './ui'
 
 export interface PickerItem { value: string; label: string; /** A second line. */ about?: string; /** Short words behind the name. */ tags?: string[]; size?: string; level?: Level }
 /** What each icon means, for the tooltip, for screen readers and for the line below the menus. */
-export const FITS: Record<Level, string> = { well: 'Fits on the graphics card', slow: 'Shares graphics memory and RAM', too_big: 'Does not fit on this PC', unsupported: 'Does not run on this PC' }
+export const FITS: Record<Level, string> = { well: 'Fits on the graphics card', slow: 'Shares graphics memory and RAM', too_big: 'Does not fit on this device', unsupported: 'Does not run on this device' }
 
 /** Green check, yellow mark or red cross. The shape differs too, for people who do not see the colours. */
 export const LevelIcon = ({ level }: { level: Level }) => (

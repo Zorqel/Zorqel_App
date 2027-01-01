@@ -173,7 +173,7 @@ describe('server info and context', () => {
     await app.connections.readContext(ref)
     setup({ contextLimit: 100_000 })
     const p = project(), { warnings } = brain.check({ projectId: p.id, modelRef: ref })
-    expect(warnings.join()).toMatch(/100,000 tokens in Zorqel, but the server gives only 4,096.*can only be changed on the PC that runs the server/)
+    expect(warnings.join()).toMatch(/100,000 tokens in Zorqel, but the server gives only 4,096.*can only be changed on the device that runs the server/)
     expect(agentContext(app.connections.model(ref))).toBe(4096)
     setup({ contextLimit: 2048 })
     expect(limitWarning(app.connections.model(ref))).toBeNull()
@@ -202,7 +202,7 @@ describe('remote connections', () => {
     app.db.run('UPDATE connections SET first_seconds = NULL WHERE id = ?', id)
   })
 
-  it('warns about plain http outside this PC until a VPN is confirmed, for this address only', async () => {
+  it('warns about plain http outside this device until a VPN is confirmed, for this address only', async () => {
     for (const [baseUrl, bad] of [['http://127.0.0.1:1/v1', false], ['http://localhost/v1', false], ['http://192.168.1.5/v1', true], ['http://100.64.0.3/v1', true], ['https://pc.example.com/v1', false]] as const) expect(isExposed({ baseUrl, vpn: false }), baseUrl).toBe(bad)
     const c = await app.connections.save({ name: 'far', type: 'custom', baseUrl: 'http://192.168.1.5/v1', vpn: true })
     expect(isExposed(c)).toBe(false)

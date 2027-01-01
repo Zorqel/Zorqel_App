@@ -22,7 +22,7 @@ export interface ShareOptions {
   networks?: () => ShareNetwork[]
   /** Starting with Windows. Left out where it cannot be set. */
   autostart?: { get(): boolean; set(on: boolean): void }
-  /** Keeps the PC awake or lets it sleep again. */
+  /** Keeps the device awake or lets it sleep again. */
   awake?: (on: boolean) => void
   /** How often it looks whether the address changed. */
   watchMs?: number
@@ -32,7 +32,7 @@ export interface ShareOptions {
   aliveMs?: number
 }
 
-/** The networks of this PC that other devices of the user may be in. An address that is reachable from the internet is never offered. */
+/** The networks of this device that other devices of the user may be in. An address that is reachable from the internet is never offered. */
 export function readNetworks(all = networkInterfaces()): ShareNetwork[] {
   return Object.entries(all).flatMap(([name, list]) => (list ?? []).flatMap((a) => {
     const encrypted = /tailscale/i.test(name)
@@ -96,7 +96,7 @@ export class Share {
   begin(): Promise<void> { return this.then(async () => { if (this.saved.on) await this.open() }) }
   turnOn(network: string): Promise<void> {
     return this.then(async () => {
-      if (!this.model()) throw new Error('Install the model on this PC first.')
+      if (!this.model()) throw new Error('Install the model on this device first.')
       if (!this.networks().some((n) => n.id === network)) throw new Error('This network is not connected now.')
       if (!this.vault.has(KEY)) await this.vault.set(KEY, makeKey())
       await this.shut()
@@ -176,7 +176,7 @@ export class Share {
     for (const d of this.devices.values()) d.active = 0
     if (server) await new Promise<void>((r) => { server.close(() => r()); server.closeAllConnections() })
   }
-  /** The home network can give this PC another address at any time. */
+  /** The home network can give this device another address at any time. */
   private look(): Promise<void> {
     return this.then(async () => {
       if (!this.saved.on || this.closed || this.status === 'failed') return
@@ -185,7 +185,7 @@ export class Share {
       const before = this.address
       await this.shut()
       await this.open()
-      if (this.address && before) this.set(this.status, 'The address of this PC changed. Enter the new one on your other devices.')
+      if (this.address && before) this.set(this.status, 'The address of this device changed. Enter the new one on your other devices.')
     })
   }
 
@@ -202,7 +202,7 @@ export class Share {
     }
     this.wrong.delete(from)
     const model = this.model()
-    if (!model) return refuse(503, 'No model is installed on that PC.')
+    if (!model) return refuse(503, 'No model is installed on that device.')
     if (what === 'GET /v1/models') { this.seen(from); return json(200, { object: 'list', data: [{ id: model.modelId, object: 'model', owned_by: 'zorqel', ...(model.contextSize ? { context_length: model.contextSize } : {}), capabilities: Object.fromEntries((['tools', 'images', 'reasoning'] as const).filter((k) => model[k] !== 'unknown').map((k) => [{ tools: 'function_calling', images: 'vision', reasoning: 'reasoning' }[k], model[k] === 'yes'])) }] }) }
     // Another Zorqel reads the real context here, and that it can limit the thinking. This is Zorqel's own answer, not the engine's.
     if (what === 'GET /props') { this.seen(from); return json(200, { build_info: 'Strata, shared by Zorqel', model_alias: model.modelId, total_slots: 1, default_generation_settings: model.contextSize ? { n_ctx: model.contextSize } : {} }) }
@@ -235,14 +235,14 @@ export class Share {
       const { response } = answer
       if (!response.ok || !response.body) {
         const said = await response.text().catch(() => '')
-        // What was wrong with the request helps the other device. Anything else could tell about this PC.
+        // What was wrong with the request helps the other device. Anything else could tell about this device.
         return fail([400, 413, 422, 429].includes(response.status) ? response.status : 502, [400, 413, 422].includes(response.status) ? reason(said) : 'The model could not answer.')
       }
       head()
       await pipeline(Readable.fromWeb(response.body as never), async function* (source: AsyncIterable<Buffer>) { for await (const c of source) { clearInterval(alive); begun = true; yield c } }, res)
     } catch (e) {
       if (stop.signal.aborted || begun) { res.destroy(); return }
-      fail(e instanceof ModelError && e.code === 'offline' ? 503 : 502, e instanceof ModelError && e.code === 'offline' ? 'The model is not running on that PC.' : 'The model could not answer.')
+      fail(e instanceof ModelError && e.code === 'offline' ? 503 : 502, e instanceof ModelError && e.code === 'offline' ? 'The model is not running on that device.' : 'The model could not answer.')
     } finally { clearInterval(alive); done(); this.active--; this.seen(from, -1) }
   }
 
@@ -311,7 +311,7 @@ function content(c: unknown): unknown {
   return c.map((p) => {
     if (p?.type === 'text' && typeof p.text === 'string') return { type: 'text', text: p.text }
     const url = p?.type === 'image_url' ? (typeof p.image_url === 'string' ? p.image_url : p.image_url?.url) : null
-    // An address would make this PC load it.
+    // An address would make this device load it.
     if (typeof url === 'string' && /^data:image\/[a-z+.-]+;base64,/i.test(url)) return { type: 'image_url', image_url: { url } }
     throw new Refused('Only text, and pictures that are inside the request, are shared.')
   })

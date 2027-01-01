@@ -14,7 +14,7 @@ export interface Source { /** Connects to a port in the sandbox. */ open(port: n
 
 /**
  * The only connection of the preview. The page sees normal addresses such as http://localhost:5173, and this leads them into the sandbox.
- * It asks for a password, so no other program on this PC can use it. Every other site is refused until the user allows it for this run.
+ * It asks for a password, so no other program on this device can use it. Every other site is refused until the user allows it for this run.
  */
 export class SiteProxy {
   readonly user = 'zorqel'

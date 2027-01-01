@@ -1,9 +1,9 @@
-/** True for this PC only. */
+/** True for this device only. */
 export const isThisPc = (baseUrl: string): boolean => { try { return /^(127\.\d+\.\d+\.\d+|\[::1\]|localhost|.+\.localhost)$/i.test(new URL(baseUrl).hostname) } catch { return false } }
 /** Messages and the key could be read on the way. */
 export const isExposed = (c: { baseUrl: string; vpn: boolean }): boolean => /^http:/i.test(c.baseUrl) && !isThisPc(c.baseUrl) && !c.vpn
 
-/** True for this PC and private networks. */
+/** True for this device and private networks. */
 export function isLocalAddress(baseUrl: string): boolean {
   let host: string
   try { host = new URL(baseUrl).hostname.toLowerCase().replace(/^\[|\]$/g, '') } catch { return false }

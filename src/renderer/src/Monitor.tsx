@@ -42,16 +42,16 @@ function Facts({ m }: { m: Monitor }) {
     ['Graphics memory', part(card?.used ?? null, card?.total ?? null, formatSize)],
     ['Use of the graphics card', card?.load === null || !card ? NO : `${Math.round(card.load)}%`],
     ['Temperature', card?.temperature === null || !card ? NO : `${Math.round(card.temperature)} °C`],
-    ['Memory of the PC', part(memory?.used ?? null, memory?.total ?? null, formatSize)]
+    ['Memory of the device', part(memory?.used ?? null, memory?.total ?? null, formatSize)]
   ]
   return <>
     {m.phase === 'ready' ? <dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl> : <p>{STATE[m.phase]}. The numbers come from the engine, so they are only here while the model is loaded.</p>}
-    {m.phase === 'ready' && <p className="hint">{card?.name && `${card.name}. `}The memory values are for all programs on that PC. Looking at this does not load the model or keep it loaded.</p>}
+    {m.phase === 'ready' && <p className="hint">{card?.name && `${card.name}. `}The memory values are for all programs on that device. Looking at this does not load the model or keep it loaded.</p>}
   </>
 }
 
 const readOwn = () => call('strata.monitor')
-/** Settings, Models: the model on this PC. */
+/** Settings, Models: the model on this device. */
 export function MonitorCard() {
   const { monitor, error } = useMonitor(readOwn)
   return <section className="card" aria-label="Monitor"><h2>Monitor</h2>{error ? <p className="error" role="alert">{error}</p> : monitor ? <Facts m={monitor} /> : <p className="hint">Reading…</p>}</section>
@@ -64,7 +64,7 @@ export function RemoteMonitor({ modelRef }: { modelRef: string }) {
   return <section aria-label="Monitor" className="server"><h3>Monitor</h3>{error ? <p className="error" role="alert">{error}</p> : <Facts m={monitor!} />}</section>
 }
 
-/** While an answer does not begin: whether the model is still loading, on this PC or on the one that shares it. */
+/** While an answer does not begin: whether the model is still loading, on this device or on the one that shares it. */
 export function useLoading(modelRef: string | null, waiting: boolean): boolean {
   const [loading, setLoading] = useState(false)
   useEffect(() => {

@@ -270,7 +270,7 @@ export class Brain {
   tasks(): Task[] { return this.db.all('SELECT * FROM tasks ORDER BY updated_at DESC').map((r) => this.toTask(r)) }
   steps(id: string): Step[] { return this.db.all('SELECT * FROM task_steps WHERE task_id = ? ORDER BY id', id).map((r) => ({ ...(this.run?.live.get(r.id) ?? { id: r.id, at: r.at, ...JSON.parse(r.body) }) })) }
   isRunning(): boolean { return this.run !== null }
-  /** Says when the PC has too little memory left to try out a program next to the built-in model. */
+  /** Says when the device has too little memory left to try out a program next to the built-in model. */
   room: () => Promise<{ text: string; stop: boolean } | null> = async () => null
 
   start(input: Payload<'brain.start'>): Task {
@@ -465,16 +465,16 @@ export class Brain {
     return r && `This did not run, because the user already refused it in this task${r.note ? ` and said: "${r.note}"` : ''}. Another form of the same command counts as the same. Do what the user said, or call ask_user if that is not possible.`
   }
 
-  /** A command needs Python, Node or Git, and this PC does not have it. Zorqel offers the official version, and nothing happens without a yes. Returns why the command cannot run, or null. */
+  /** A command needs Python, Node or Git, and this device does not have it. Zorqel offers the official version, and nothing happens without a yes. Returns why the command cannot run, or null. */
   private async bring(run: Run, call: Call, command: string): Promise<string | null> {
     if (!this.toolbox) return null
     for (const id of toolsIn(command)) {
       if (this.toolbox.has(id)) continue
       const t = this.toolbox.list().find((x) => x.id === id)!
-      const no = `This did not run. ${t.name} is not on this PC, and the user did not want it now. Use something that is there, or tell the user what ${t.name} is needed for.`
+      const no = `This did not run. ${t.name} is not on this device, and the user did not want it now. Use something that is there, or tell the user what ${t.name} is needed for.`
       if (run.without.has(id)) return no
       const { choice } = await this.choose(run, {
-        kind: 'tool', title: `This needs ${t.name}`, text: `Zorqel found no ${t.name} on this PC that it can use. ${t.about}\n\nZorqel can get the official version ${t.version} from ${t.by} (${t.from}, ${Math.ceil(t.size / 1e6)} MB). It checks the file before it uses it.\nIt goes into Zorqel's own folder. No administrator rights, no restart, and the settings of Windows stay as they are. You can remove it in Settings under Sandbox.`,
+        kind: 'tool', title: `This needs ${t.name}`, text: `Zorqel found no ${t.name} on this device that it can use. ${t.about}\n\nZorqel can get the official version ${t.version} from ${t.by} (${t.from}, ${Math.ceil(t.size / 1e6)} MB). It checks the file before it uses it.\nIt goes into Zorqel's own folder. No administrator rights, no restart, and the settings of Windows stay as they are. You can remove it in Settings under Sandbox.`,
         choices: [{ id: 'get', label: `Get ${t.name}`, primary: true }, { id: 'no', label: 'Not now' }]
       })
       if (run.ended || run.abort.signal.aborted) return null
@@ -650,7 +650,7 @@ export class Brain {
     run.idle = true
     try {
       found = await openQuestions((q) => this.calls.stream(this.caller(run, 'questions', run.modelRef), q, AbortSignal.any([run.abort.signal, AbortSignal.timeout(180_000)])),
-        `${data('The task', text)}${data('Files in the project folder', new ProjectReader(run.folder).list().slice(0, 6000) || '(empty)')}${data('What this PC can run', here.join(', '))}${open ? 'The project is empty and the task names no programming language or technology, so ask about that first.\n' : ''}${SAME_WORDS}`)
+        `${data('The task', text)}${data('Files in the project folder', new ProjectReader(run.folder).list().slice(0, 6000) || '(empty)')}${data('What this device can run', here.join(', '))}${open ? 'The project is empty and the task names no programming language or technology, so ask about that first.\n' : ''}${SAME_WORDS}`)
     } catch (e) { if (run.ended || run.abort.signal.aborted) return false; this.addStep(run.task, { kind: 'note', level: 'info', text: `The model was not asked for open choices. ${explain(e)}` }) }
     if (run.ended || run.abort.signal.aborted) return false
     const questions = found?.length ? found : open ? [technologyQuestion(here)] : []
@@ -1610,7 +1610,7 @@ export class Brain {
       : decide({ action: e.action, resources: e.resources, tool: call.tool, input: call.input, files: e.files, outside: call.outside }, run.folder, rules, sandboxed)
     if (decision.effect === 'deny') return refuse(decision.message!)
     const sites = shell && Array.isArray(call.input.internet) ? call.input.internet.map(siteName) : []
-    if (sites.includes(null)) return refuse('In the internet field, name public web sites like this: ["api.github.com"]. This PC and the home network cannot be reached.')
+    if (sites.includes(null)) return refuse('In the internet field, name public web sites like this: ["api.github.com"]. This device and the home network cannot be reached.')
     if (shell && !insideFolder(run.folder, path.resolve(run.folder, typeof call.input.workdir === 'string' ? call.input.workdir : '.'))) return refuse('The sandbox allows only the project folder, so a command cannot start in another one.')
     if (shell && !sandboxed) return refuse(`Nothing can run now, because Zorqel's test room is not available. ${this.sandbox?.status.reason ?? ''} Write the files, and tell the user what is still to be tested.`)
     const before = shell ? this.again(run, String(call.input.command)) : null

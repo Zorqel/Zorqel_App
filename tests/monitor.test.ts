@@ -111,7 +111,7 @@ describe('the monitor of a shared model', () => {
     expect(await s.other.connections.monitor(s.from)).toMatchObject({ phase: 'stopped' })
   })
 
-  it('says why it sees nothing: a new key, or a PC that is off', async () => {
+  it('says why it sees nothing: a new key, or a device that is off', async () => {
     const s = await shared()
     await s.share.newKey()
     await expect(s.other.connections.monitor(s.from)).rejects.toThrow('did not accept the API key')

@@ -19,7 +19,7 @@ test.beforeAll(async () => {
   process.env.ZORQEL_TEST_FEED = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   fake = await startFake(); app = await launch(newDataDir())
   await app.page.getByRole('button', { name: 'Open settings' }).click()
-  await addConnection('My PC')
+  await addConnection('My device')
 })
 test.afterAll(async () => { delete process.env.ZORQEL_TEST_FEED; await app?.close(); await fake?.close(); server?.close() })
 

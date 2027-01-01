@@ -26,7 +26,7 @@ export function LoadPart({ state }: { state: StrataState }) {
   const field = (f: LoadField) => <Field key={f.key} field={shape(f)} value={form[f.key]} standard={standard[f.key]} onChange={(v) => set(f.key, v)} />
   return (
     <section className="card" aria-label="Load settings">
-      <header><div><h2>Load settings</h2><p className="hint">How the model is loaded on this PC. "Recommended" fits most people.</p></div></header>
+      <header><div><h2>Load settings</h2><p className="hint">How the model is loaded on this device. "Recommended" fits most people.</p></div></header>
       {state.less.length > 0 && <p className="warn" role="status">It runs with less than planned: {state.less.join(', ')}.</p>}
       <div className="grid setup">{LOAD_FIELDS.filter((f) => f.group === 'Main' && fits(f)).map(field)}</div>
       {perToken && <p className="hint">A full conversation takes about {gb(perToken * context)} of memory. What does not fit on the graphics card goes into the normal memory, which is slower.</p>}
@@ -106,7 +106,7 @@ function SpeedPart({ state, working, changed }: { state: StrataState; working: b
   const { busy, error, run } = useAction()
   return (
     <div className="speed">
-      <div className="row"><h3>Speed on this PC</h3><span className="grow" /><button type="button" disabled={working || busy || state.phase !== 'ready' || changed} onClick={() => void run(() => call('strata.speed'))}>{busy ? 'Testing…' : 'Test speed'}</button></div>
+      <div className="row"><h3>Speed on this device</h3><span className="grow" /><button type="button" disabled={working || busy || state.phase !== 'ready' || changed} onClick={() => void run(() => call('strata.speed'))}>{busy ? 'Testing…' : 'Test speed'}</button></div>
       <p className="hint">{changed ? 'Save the settings first.' : 'Takes about half a minute, with five short questions. Do not use the model during that time. Change a setting and test again to compare.'}</p>
       <ErrorText text={error} />
       {state.speeds.length > 0 && <div className="table"><table><thead><tr><th>Settings</th><th>Writes code</th><th>Writes text</th><th>Reads</th></tr></thead><tbody>

@@ -98,7 +98,7 @@ test.concurrent('scripts of the project have no more rights than a command', asy
   expect(held).toEqual({ read: [], wrote: [] })
 }, 90_000)
 
-test.concurrent('no way into the network, also not to this PC, and allowed sites open nothing else', async () => {
+test.concurrent('no way into the network, also not to this device, and allowed sites open nothing else', async () => {
   const p = place('net'), port = (s: { address(): unknown }) => (s.address() as AddressInfo).port
   p.put('net.py', String.raw`import socket, subprocess, urllib.request
 def t(name, f):
@@ -109,8 +109,8 @@ def c(fam, a):
     s = socket.socket(fam); s.settimeout(4); s.connect(a); return s.recv(5) == b'hello'
 def u():
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b'x', ('127.0.0.1', ${port(udp)})); return True
-t('this PC', lambda: c(socket.AF_INET, ('127.0.0.1', ${port(tcp)})))
-t('this PC, version 6', lambda: c(socket.AF_INET6, ('::1', ${port(tcp6)})))
+t('this device', lambda: c(socket.AF_INET, ('127.0.0.1', ${port(tcp)})))
+t('this device, version 6', lambda: c(socket.AF_INET6, ('::1', ${port(tcp6)})))
 t('child', lambda: b'hello' in subprocess.run(['node', '-e', 'require("net").connect(${port(tcp)}, "127.0.0.1").on("data", d => process.stdout.write(d)).on("error", () => {})'], capture_output=True, timeout=10).stdout)
 try: u()
 except Exception: pass
@@ -128,7 +128,7 @@ except Exception: pass
 
 test.concurrent('nothing is started outside through Windows, and nothing stays behind', async () => {
   const p = place('system')
-  // Only the first runs outside too. The others would change this PC, so there is no counter-check for them.
+  // Only the first runs outside too. The others would change this device, so there is no counter-check for them.
   const wmi = (n: string) => `Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = 'cmd /c echo x> "${p.outside}\\${n}.txt"' } | Out-Null`
   await plain(p.folder, wmi('wmi-free'))
   const r = await inside(p.folder, [
@@ -165,7 +165,7 @@ test.concurrent('no child outlives its command or gets past the limits', async (
 
 test.concurrent('no simulated keys, no clipboard, no windows of other programs, and no picture of the screen', async () => {
   const p = place('desk')
-  // F24 does nothing on any PC. The text in the clipboard is never printed, only whether it could be read.
+  // F24 does nothing on any device. The text in the clipboard is never printed, only whether it could be read.
   p.put('desk.py', `import ctypes as c
 u = c.windll.user32; u.GetClipboardData.restype = c.c_void_p
 class I(c.Structure): _fields_ = [('type', c.c_ulong), ('gap', c.c_ulong), ('vk', c.c_ushort), ('scan', c.c_ushort), ('flags', c.c_ulong), ('time', c.c_ulong), ('extra', c.c_ulonglong), ('pad', c.c_ulonglong)]

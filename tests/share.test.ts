@@ -116,7 +116,7 @@ describe('sharing', () => {
     expect(await (await s.chat()).text()).toContain('Hello from 1.0.0')
     await again.stop()
     const r = await s.chat()
-    expect([r.status, ((await r.json()) as any).error.message]).toEqual([503, 'The model is not running on that PC.'])
+    expect([r.status, ((await r.json()) as any).error.message]).toEqual([503, 'The model is not running on that device.'])
     expect(again.state().phase).toBe('stopped')
   })
 
@@ -161,7 +161,7 @@ describe('sharing', () => {
     const s = await setUp()
     s.networks[0]!.address = '127.0.0.2'
     await until(() => s.share.state().address === `http://127.0.0.2:${s.port}/v1`)
-    expect(s.share.state().text).toContain('address of this PC changed')
+    expect(s.share.state().text).toContain('address of this device changed')
     expect(await s.ask('/v1/models').then(() => true, () => false), 'the old address is closed').toBe(false)
     const [home] = s.networks.splice(0)
     await until(() => s.share.state().status === 'waiting')
@@ -210,7 +210,7 @@ describe('sharing', () => {
     expect(readFileSync(path.join(s.app.dir, 'keys.json'), 'utf8')).not.toContain(own)
   })
 
-  it('keeps the PC awake only while it shares and the user wants that', async () => {
+  it('keeps the device awake only while it shares and the user wants that', async () => {
     const s = await setUp()
     s.share.choose({ keepAwake: true })
     await s.share.turnOff()

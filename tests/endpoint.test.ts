@@ -20,7 +20,7 @@ beforeEach(async () => {
 afterEach(() => endpoint.stop())
 
 describe('local model endpoint', () => {
-  it('needs the password, listens only on this PC and serves nothing else', async () => {
+  it('needs the password, listens only on this device and serves nothing else', async () => {
     expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/v1$/)
     expect((await post({}, { authorization: 'Bearer wrong' })).status).toBe(401)
     expect((await fetch(`${url}/models`, { headers: { authorization: `Bearer ${token}` } })).status).toBe(404)

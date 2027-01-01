@@ -28,7 +28,7 @@ test.beforeAll(async () => {
   copySample(sample)
   fake = await startFake(); app = await launch(dir)
   await app.page.getByRole('button', { name: 'Open settings' }).click()
-  await addConnection('My PC')
+  await addConnection('My device')
   await app.page.getByRole('button', { name: 'Brain' }).click()
 })
 test.afterAll(async () => { await app?.close(); await fake?.close() })

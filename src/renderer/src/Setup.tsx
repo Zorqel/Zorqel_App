@@ -10,7 +10,7 @@ export function Notice({ onDone }: { onDone: (state: SetupState | null) => void 
   const { busy, error, run } = useAction()
   return (
     <Dialog title="Before Zorqel tests its first work" onClose={() => onDone(null)}>
-      <p>Zorqel runs commands and tries out finished programs in a sandbox: a closed room on your PC. What runs there reaches only the project folder, and the internet only when you allow it. That protects you well, but not perfectly.</p>
+      <p>Zorqel runs commands and tries out finished programs in a sandbox: a closed room on your device. What runs there reaches only the project folder, and the internet only when you allow it. That protects you well, but not perfectly.</p>
       <p>The sandbox is made by Microsoft. <strong>It tells Microsoft when it was started and ended, the kind of error, the exit code and how long it ran.</strong> It does not send commands, file names or output. This cannot be turned off. Zorqel itself collects nothing.</p>
       <p className="hint">Without the sandbox, chats work as always. In Brain a model can then write files, but nothing runs and nothing is tested.</p>
       <ErrorText text={error} />
@@ -78,9 +78,9 @@ export function SetupTab() {
       <p className="hint">Zorqel tests its work in here, and nothing of it runs directly in your Windows. It is always used, so there is nothing to turn on.</p>
       {state.notice ? <p className="warn">Read the short notice first. <button type="button" onClick={() => setNotice(true)}>Read the notice</button></p> : <SetupList state={state} onState={setState} />}
       <h3>Tools for your projects</h3>
-      <p className="hint">Zorqel uses what is installed on this PC. When something is missing, it can get the official version. That goes into Zorqel's own folder: no administrator rights, no restart, and no change to Windows or to your other programs. Every file is checked before it is used.</p>
+      <p className="hint">Zorqel uses what is installed on this device. When something is missing, it can get the official version. That goes into Zorqel's own folder: no administrator rights, no restart, and no change to Windows or to your other programs. Every file is checked before it is used.</p>
       <ul className="setup-list">{state.tools.map((t) => (
-        <li key={t.id}><strong>{t.name}</strong><span className={`tag ${t.where === 'none' ? '' : 'allowed'}`}>{t.where === 'pc' ? 'On this PC' : t.where === 'zorqel' ? `From Zorqel, ${t.version}` : 'Not found'}</span>
+        <li key={t.id}><strong>{t.name}</strong><span className={`tag ${t.where === 'none' ? '' : 'allowed'}`}>{t.where === 'pc' ? 'On this device' : t.where === 'zorqel' ? `From Zorqel, ${t.version}` : 'Not found'}</span>
           <p>{t.about}{t.where === 'none' && ` Version ${t.version} from ${t.by} (${t.from}), ${formatSize(t.size)}.`}</p>
           {t.where === 'none' && <button type="button" disabled={busy || t.busy} onClick={() => void run(async () => { setPart((p) => ({ ...p, [t.id]: 0 })); try { setState(await call('setup.addTool', t.id)) } finally { setPart(({ [t.id]: _x, ...rest }) => rest) } })}>{part[t.id] !== undefined ? `Getting it… ${Math.round(part[t.id]! * 100)}%` : `Get ${t.name}`}</button>}
           {t.where === 'zorqel' && <button type="button" className="danger" disabled={busy} onClick={() => setRemoving(t.id)}>Remove</button>}</li>

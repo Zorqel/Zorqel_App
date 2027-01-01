@@ -36,7 +36,7 @@ function red(): string {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), part('IHDR', head), part('IDAT', deflateSync(Buffer.concat(Array.from({ length: 64 }, () => row)))), part('IEND', Buffer.alloc(0))]).toString('base64')
 }
 
-describe.skipIf(!ids.length || !home || !folder)('built-in models on this PC', () => {
+describe.skipIf(!ids.length || !home || !folder)('built-in models on this device', () => {
   let k: Awaited<ReturnType<typeof brainKit>>, s: Strata, now = ''
   const note = (o: object) => { const line = JSON.stringify({ model: now, ...o }); console.log(line); if (log) appendFileSync(log, line + '\n') }
   const ref = () => k.app.connections.builtInModel()!.id

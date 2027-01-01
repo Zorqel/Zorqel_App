@@ -10,7 +10,7 @@ test.beforeAll(async () => {
   fake = await startFake()
   app = await launch(newDataDir())
   await app.page.getByRole('button', { name: 'Open settings' }).click()
-  await addConnection('My PC')
+  await addConnection('My device')
   await app.page.keyboard.press('Control+n')
   await say('Hello Zorqel')
   await expect(replies().last()).toContainText('Reply to: Hello Zorqel')
@@ -120,7 +120,7 @@ test('offers ready-made tool servers and explains them before they run', async (
 test('models can be hidden from the lists and shown again', async () => {
   const { page } = app
   await page.getByRole('tab', { name: 'Connections' }).click()
-  const card = page.getByRole('region', { name: 'My PC' })
+  const card = page.getByRole('region', { name: 'My device' })
   await card.getByRole('button', { name: 'Details for small-model' }).click()
   await page.getByLabel('Name in Zorqel').fill('Gemma4')
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()

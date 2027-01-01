@@ -69,7 +69,7 @@ test('pictures for the documentation', async () => {
   try {
     await page.getByRole('button', { name: 'Open settings' }).click()
     await page.getByRole('button', { name: 'Add connection' }).click()
-    await page.getByRole('dialog').getByLabel('Name', { exact: true }).fill('My PC')
+    await page.getByRole('dialog').getByLabel('Name', { exact: true }).fill('My device')
     await page.getByRole('dialog').getByLabel('Base URL').fill(url)
     await save()
     for (const [model, name] of [['local-model', 'Local model'], ['review-model', 'Rescue model']]) { await page.getByRole('button', { name: `Details for ${model}` }).click(); await page.getByLabel('Name in Zorqel').fill(name!); await save(); await expect(page.getByRole('dialog')).toHaveCount(0) }
