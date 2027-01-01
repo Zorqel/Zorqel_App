@@ -11,7 +11,7 @@
 | Sandbox: in Brain with the visual test (D30 to D34), setup (D35), final tests (D37), own desktop (D38) | Done |
 | Public release 0.1.0-beta | Done |
 | 0.1.1-beta: first reports, packages, error log, updates (D39) | Done |
-| 0.2.0-beta: built-in local models with Strata (D40, SPEC 4.1, 4.2 and 8) | Steps 1 to 6 are done and approved (D41 to D46). Step 7, the final tests: the owner reports that all tests by hand passed (D49 to D51). Then the owner asked for all models of Strata: built (D52, D53). Where the code and the specification differ: D47, with the answers in D48 |
+| 0.2.0-beta: built-in local models with Strata (D40, SPEC 4.1, 4.2 and 8) | Steps 1 to 6 are done and approved (D41 to D46). Step 7, the final tests: the owner reports that all tests by hand passed (D49 to D51). Then the owner asked for all models of Strata: built (D52, D53), with remembered folders (D54). The release notes are drafted and wait for approval. Where the code and the specification differ: D47, with the answers in D48 |
 
 Commands are in [CONTRIBUTING.md](../CONTRIBUTING.md). The reasons behind everything are in [DECISIONS.md](DECISIONS.md).
 
