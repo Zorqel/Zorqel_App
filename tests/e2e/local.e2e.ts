@@ -34,29 +34,36 @@ test('shows before the installation whether the model runs, what is downloaded a
   await expect(card()).toContainText('Licence: none')
   await expect(card()).toContainText(kit.get.folder)
   await expect(card()).toContainText('GitHub')
+  await expect(card()).toContainText('Strata engine 1.0.0')
   await shot('local-offer')
   // The user's own files: nothing can start before a folder was chosen.
   await card().getByLabel('Use files that I already have').click()
   await expect(card()).toContainText('No folder chosen yet')
   await expect(card()).toContainText('Nothing to download')
-  await expect(button('Install')).toBeDisabled()
+  await expect(button('Download and load')).toBeDisabled()
   await card().getByLabel('Download them').click()
-  await expect(button('Install')).toBeEnabled()
+  await expect(button('Download and load')).toBeEnabled()
   // Choosing a place that already has the model: it is used, and not downloaded again.
   await button('Choose another place').click()
   await expect(card()).toContainText('The model is already here')
-  await expect(card().getByLabel('Use files that I already have')).toBeChecked()
+  await expect(card()).toContainText('Zorqel only reads these files')
   await expect(card()).toContainText(kit.files)
-  await expect(button('Install')).toBeEnabled()
+  await expect(button('Load model')).toBeEnabled()
+  await expect(button('Delete the files'), 'they belong to the user').toHaveCount(0)
   await shot('local-found')
-  await card().getByLabel('Download them').click()
+  // The folder is known from now on, also when the page is opened again.
+  await app.page.getByRole('tab', { name: 'General' }).click()
+  await app.page.getByRole('tab', { name: 'Models' }).click()
+  await expect(button('Load model')).toBeEnabled()
+  await button('Use other files').click()
+  await expect(card().getByLabel('Download them')).toBeChecked()
   await expect(card()).toContainText(kit.get.folder)
 })
 
 test('pauses the download, and goes on after a restart', async () => {
   // The engine comes first, and then the model, which is the large part.
   kit.net.slow = '/model/'
-  await button('Install').click()
+  await button('Download and load').click()
   await expect(card().getByRole('status')).toContainText('Downloading the model')
   await button('Pause').click()
   await expect(card()).toContainText('The installation is paused')
@@ -222,7 +229,7 @@ test('deletes the engine and the files it downloaded, after asking', async () =>
   expect(existsSync(model)).toBe(true)
   await button('Delete').click()
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
-  await expect(button('Install')).toBeVisible({ timeout: 15_000 })
+  await expect(button('Download and load')).toBeVisible({ timeout: 15_000 })
   expect([existsSync(model), existsSync(path.join(dir, 's', '1.0.0'))]).toEqual([false, false])
   expect(app.errors).toEqual([])
 })
@@ -231,14 +238,24 @@ test('uses files that are already there, and never deletes them', async () => {
   // The folder dialog belongs to Windows, so the stand-in answers for it.
   await button('Choose another place').click()
   await expect(card()).toContainText('The model is already here')
-  await button('Install').click()
+  await button('Load model').click()
   await expect(card()).toContainText('You. Zorqel only reads them.', { timeout: 30_000 })
   await expect(button('Restart')).toBeVisible({ timeout: 15_000 })
   await button('Delete').click()
   await expect(app.page.getByRole('dialog')).toContainText('Your own model files stay')
   await app.page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click()
-  await expect(button('Install')).toBeVisible({ timeout: 15_000 })
+  // The files stay, so one click loads them again, also after a restart and without the engine's folder.
+  await expect(button('Load model')).toBeVisible({ timeout: 15_000 })
   expect(existsSync(path.join(kit.files, 'model.gguf'))).toBe(true)
+  await app.close()
+  rmSync(path.join(dir, 's'), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  app = await launch(dir)
+  await openPage()
+  await expect(card()).toContainText(kit.files)
+  await expect(card()).toContainText('The first time, this also gets the engine and the missing parts')
+  await shot('local-remembered')
+  await button('Load model').click()
+  await expect(button('Restart')).toBeVisible({ timeout: 30_000 })
 })
 
 test('warns about an older AMD driver, and does not offer an installation for a processor that is too old', async () => {
@@ -252,11 +269,11 @@ test('warns about an older AMD driver, and does not offer an installation for a 
     await openPage()
     if (i === 0) {
       await expect(card()).toContainText('The AMD driver 31.0.21013.1000 is older than the one that was tested')
-      await expect(button('Install')).toBeEnabled()
+      await expect(button('Download and load')).toBeEnabled()
       await shot('local-old-driver')
     } else {
       await expect(card()).toContainText('The processor is too old (Xeon E5-2670 v2)')
-      await expect(button('Install')).toHaveCount(0)
+      await expect(button('Download and load')).toHaveCount(0)
     }
     if (i === 0) await app.close()
   }

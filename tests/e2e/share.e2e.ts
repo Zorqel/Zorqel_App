@@ -31,7 +31,7 @@ test.afterAll(async () => { await app?.kill(); delete process.env.ZORQEL_TEST_ST
 
 test('is not offered before a model is installed, and is off after that', async () => {
   await openPage()
-  await expect(app.page.getByRole('button', { name: 'Install', exact: true })).toBeVisible()
+  await expect(app.page.getByRole('button', { name: 'Download and load', exact: true })).toBeVisible()
   await expect(card()).toHaveCount(0)
   await app.page.evaluate((folder) => (window as any).zorqel.invoke('strata.install', { folder, reuse: true }), kit.files)
   await expect(card()).toContainText('Off', { timeout: 30_000 })
@@ -117,11 +117,11 @@ test('another Zorqel sees how the shared model is doing, but only with the key',
   await app.page.getByRole('tab', { name: 'Connections' }).click()
   await app.page.getByRole('button', { name: 'Add connection' }).click()
   const d = app.page.getByRole('dialog')
-  await d.getByLabel('Name', { exact: true }).fill('Desktop PC')
+  await d.getByLabel('Name', { exact: true }).fill('Desktop device')
   await d.getByLabel('Base URL').fill(address)
   await d.getByLabel(/^API key/).fill(key)
   await d.getByRole('button', { name: 'Save' }).click()
-  await app.page.getByRole('region', { name: 'Desktop PC' }).getByRole('button', { name: /^Set up/ }).click()
+  await app.page.getByRole('region', { name: 'Desktop device' }).getByRole('button', { name: /^Set up/ }).click()
   const monitor = app.page.getByRole('dialog').getByRole('region', { name: 'Monitor' })
   await expect(monitor).toContainText('Loaded')
   await expect(monitor).toContainText('14.3 GB of 16.0 GB (90%)')

@@ -6,7 +6,7 @@ import { FIRST, MODELS } from '../src/main/strata/catalog'
 import { connectStrata } from '../src/main/strata/connect'
 import { judge, recommend, roomy } from '../src/main/strata/hardware'
 import { less, levelsOf, profile, type Parts } from '../src/main/strata/load'
-import { placeOf, RELEASES } from '../src/main/strata/release'
+import { engineVersion, placeOf, RELEASES } from '../src/main/strata/release'
 import { Strata, type StrataOptions } from '../src/main/strata/strata'
 import { LOAD_FIELDS, RECOMMENDED, type LoadSettings } from '../src/shared/load'
 import { BUILT_IN } from '../src/shared/types'
@@ -143,7 +143,7 @@ describe('several models', () => {
     const { kit, make } = await setUp(), s = make()
     expect((await s.choices()).map((c) => [c.id, c.level, c.recommended])).toEqual([['fake/F', 'well', true], ['fake/BIG', 'slow', false], ['fake/HUGE', 'too_big', false], ['qwen36/Q4', 'well', true], ['inkling/SQ', 'well', true]])
     await expect(s.install({ folder: kit.files, reuse: true, id: 'fake/HUGE' })).rejects.toThrow('does not fit')
-    // The same list on another PC.
+    // The same list on another device.
     const small = make({ hardware: async () => ({ ...CARD, cards: [{ ...CARD.cards[0]!, memory: 6 * 1024 ** 3 }], memory: 8 * 1024 ** 3 }) })
     expect((await small.choices()).slice(0, 3).map((c) => [c.id, c.level])).toEqual([['fake/F', 'slow'], ['fake/HUGE', 'too_big'], ['fake/BIG', 'too_big']])
     mkdirSync(path.join(kit.dir, 'none'))
@@ -155,7 +155,7 @@ describe('several models', () => {
     kit.served.set('/model/P.a', a); kit.served.set('/model/P.b', b)
     const pieces = [{ name: 'P.a', url: `${web}P.a`, size: a.length, sha256: sha(a) }, { name: 'P.b', url: `${web}P.b`, size: b.length, sha256: sha(b) }], whole = Buffer.concat([a, b])
     const s = make({ models: [{ ...first, id: 'fake/P', build: 'P', files: [{ name: 'P.gguf', url: '', size: whole.length, sha256: sha(whole), pieces }, { ...first.files[0]!, name: 'sub/more.bin' }] }] }), dir = kit.get.folder
-    // As if the PC was turned off while it was put together.
+    // As if the device was turned off while it was put together.
     mkdirSync(dir, { recursive: true })
     writeFileSync(path.join(dir, 'P.gguf.joining'), Buffer.concat([a, b.subarray(0, 9)]))
     await s.install(get('fake/P'))
@@ -165,6 +165,35 @@ describe('several models', () => {
     expect(await ask()).toBe('Hello from 1.0.0')
     await s.remove({ files: true })
     expect(existsSync(dir)).toBe(false)
+  })
+
+  it('remembers where the files of each model are, and looks whether they are still there', async () => {
+    const { kit, make, get } = await setUp(), places = path.join(kit.dir, 'settings', 'model-folders.json'), downloaded = async (s: ReturnType<typeof make>) => (await s.choices()).filter((c) => c.downloaded).map((c) => c.id)
+    const s = make({ places })
+    expect(await downloaded(s)).toEqual([])
+    // Chosen once, without installing it.
+    expect(s.choose(kit.files, true, 'fake/F')).toEqual({ folder: kit.files, reuse: true })
+    expect(await downloaded(s)).toContain('fake/F')
+    await s.dispose()
+    // Another start, and nothing is left of the engine.
+    rmSync(kit.root, { recursive: true, force: true })
+    const later = make({ places })
+    expect(await later.offer(null, false, 'fake/F')).toMatchObject({ folder: kit.files, own: false, downloaded: true, model: { size: 0 } })
+    await later.install({ folder: kit.files, reuse: true, id: 'fake/F' })
+    await later.remove({ files: true })
+    expect(existsSync(path.join(kit.files, 'model.gguf')), 'the files of the user stay').toBe(true)
+    expect(await downloaded(later)).toContain('fake/F')
+    // Files that Zorqel downloaded stay its own, and can be deleted without the engine.
+    await later.install(get('qwen36/Q4'))
+    await later.remove({ files: false })
+    const kept = await later.offer(null, false, 'qwen36/Q4')
+    expect(kept).toMatchObject({ own: true, downloaded: true })
+    await later.remove({ files: true, id: 'qwen36/Q4' })
+    expect([existsSync(kept.folder), (await later.offer(null, false, 'qwen36/Q4')).downloaded]).toEqual([false, false])
+    // The user moved the files away.
+    rmSync(path.join(kit.files, 'model.gguf'))
+    expect(await downloaded(later)).not.toContain('fake/F')
+    expect(await later.offer(null, false, 'fake/F')).toMatchObject({ own: true, downloaded: false })
   })
 })
 
@@ -190,21 +219,26 @@ describe('the real list', () => {
     for (const m of MODELS) for (const f of [...m.files, ...(m.pictures ? [m.pictures] : [])]) { const key = `${m.family}/${f.name}`; expect(names.get(key) ?? f.sha256, key).toBe(f.sha256); names.set(key, f.sha256) }
   })
 
-  it('has all the models of Strata, and works out for each PC what fits', () => {
+  it('has all the models of Strata, and works out for each device what fits', () => {
     expect([...new Set(MODELS.map((m) => m.model))]).toEqual(['Qwen3.8 Flash Next', 'Qwen3.6 35B A3B', 'Hy4 Flash', 'Inkling 2 Mini', 'Ling 3.2 Air', 'NemoChonk Nano 95B A7B', 'Qwen4 35B A3B', 'Muse Glimmer 1.5 30B', 'DeepSeek V4.1 Flash'])
     const count = (h: typeof CARD, group: string) => Object.fromEntries((['well', 'slow', 'too_big'] as const).map((l) => [l, list(h, group).filter((x) => x.level === l).length]))
     // 16 GB and 32 GB, as in step 1.
     expect(level(CARD, FIRST.id), 'measured: 14 GB on the card, and the rest beside it').toBe('slow')
     expect(best(CARD)).toMatchObject({ 'qwen4-35b-a3b': 'UD-IQ4_XS', 'qwen3.6-35b-a3b': 'UD-Q4_K_XL', 'inkling-2-mini': 'GSQ-RCO-IQ3_S', glimmer: 'GSQ-RCO-IQ3_XXS', 'hy4-flash': null, 'ling-3.2-air': null, 'deepseek-v4.1-flash': null })
     expect(count(CARD, 'glimmer').well).toBeGreaterThan(0)
-    expect(level(CARD, 'coder/IQ1_M'), 'the only Flash Next that Strata names for such a PC, besides Gyro').toBe('slow')
+    expect(level(CARD, 'coder/IQ1_M'), 'the only Flash Next that Strata names for such a device, besides Gyro').toBe('slow')
     expect(['qwen/IQ3_S', 'nemochonk/Ultra', 'qwen36/Q8_0', 'ling-3.2-air/SQ-96'].map((id) => level(CARD, id))).toEqual(['too_big', 'too_big', 'too_big', 'too_big'])
-    // A small PC, a large one, and one without a card that can do it.
+    // A small device, a large one, and one without a card that can do it.
     const small = pc('AMD Radeon RX 6600', 8, 16), large = pc('AMD Radeon RX 7900 XTX', 24, 128)
     expect([level(small, 'inkling-2-mini/SQ-10'), level(small, FIRST.id), best(small)['qwen3.6-35b-a3b']]).toEqual(['slow', 'too_big', null])
     expect([level(large, FIRST.id), level(large, 'qwen/IQ3_S'), level(large, 'ling-3.2-air/SQ-96'), level(large, 'deepseek41/GSQ-RCO-IQ1_S')]).toEqual(['well', 'slow', 'slow', 'slow'])
     expect(new Set(MODELS.map((m) => judge({ ...CARD, cards: [] }, m).level))).toEqual(new Set(['unsupported']))
     expect(judge(CARD, MODELS.find((m) => m.family === 'inkling-2-mini')!).use).toEqual({ backend: 'hip', variant: 'rdna3' })
+  })
+
+  it('names the engine by its own number, which differs for the general one', () => {
+    const r = RELEASES[0]!
+    expect([engineVersion(r, 'q4_lite', 'hip'), engineVersion(r, 'inkling2', 'cuda'), engineVersion(r, 'strata', 'hip'), engineVersion(r, 'strata', 'cuda')]).toEqual(['0.1.99', '0.1.99', '0.1.98', '0.1.97'])
   })
 
   it('takes packages only from the project', () => {

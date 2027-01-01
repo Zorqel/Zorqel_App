@@ -89,7 +89,7 @@ function noteFor(card: Card, processor: Processor): string | null {
 }
 
 /**
- * Says how a version of a model will run on this PC, whichever it is. The disk is checked apart from this, because the model can go to another drive.
+ * Says how a version of a model will run on this device, whichever it is. The disk is checked apart from this, because the model can go to another drive.
  * An estimate from sizes. well: all of it is on the graphics card. slow: it shares graphics memory and memory. too_big: both together are not enough.
  */
 export function judge(h: Hardware, m: Pick<ModelOffer, 'memory' | 'engine' | 'ran' | 'fit' | 'spare'>): Verdict {
@@ -97,7 +97,7 @@ export function judge(h: Hardware, m: Pick<ModelOffer, 'memory' | 'engine' | 'ra
   const best = fits.find((f) => typeof f.use !== 'string')
   if (!best) return { level: 'unsupported', tested: false, reason: fits.length ? String(fits[0]!.use) : 'Windows reports no graphics card.', note: null, card: cards[0] ?? null, use: null }
   if (h.processor.avx2 === false) return { level: 'unsupported', tested: false, reason: `The processor is too old (${h.processor.name}). The engine needs one with AVX2. Intel Core has it since about 2013, and AMD Ryzen always.`, note: null, card: best.card, use: null }
-  const { card } = best, note = noteFor(card, h.processor), use = best.use as { backend: string; variant: string }, has = `This PC has ${card.name} with ${amount(card.memory)}, and ${amount(h.memory)} of memory.`
+  const { card } = best, note = noteFor(card, h.processor), use = best.use as { backend: string; variant: string }, has = `This device has ${card.name} with ${amount(card.memory)}, and ${amount(h.memory)} of memory.`
   const tested = m.ran.some((name) => new RegExp(`\\b${name}\\b`, 'i').test(card.name)), say = (level: Level, why: string): Verdict => ({ level, tested, reason: `${has} ${why}`, note, card, use }), needs = `This version needs about ${amount(m.memory)} for the model alone.`
   // Room on the card for the conversation, the extra parts and Windows.
   if (m.memory + (m.fit === 'dense' ? 4 : 3) * GB <= card.memory) return say('well', 'All of it fits on the graphics card.')

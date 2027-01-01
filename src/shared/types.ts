@@ -169,6 +169,8 @@ export interface StrataState {
   id: string; name: string; build: string
   /** Of the engine this model runs with. null: the model is not installed yet. */
   version: string | null
+  /** The engine has a number of its own. This gives it for each version of Strata, as shown to the user. */
+  engines: Record<string, string>
   /** The model in use, all that are installed, and one whose installation is not done. */
   chosen: string | null; installed: string[]; pending: string | null
   /** The version to go back to. */
@@ -186,7 +188,7 @@ export interface StrataState {
   settings: LoadSettings
   /** The last settings it loaded with. */
   worked: LoadSettings | null
-  /** Measured on this PC, the newest first. */
+  /** Measured on this device, the newest first. */
   speeds: Measured[]
   /** What this model offers. drafting: recommended tokens ahead, 0 when it has none. pictures.size: bytes to download first. */
   can: { drafting: number; pictures: { size: number } | null; context: number; perToken: Record<string, number> | null; /** Its settings. */ fields: LoadKey[]; engine: string }
@@ -195,7 +197,7 @@ export interface StrataState {
   /** Unloads after so many minutes without use. 0: never. */
   idleMinutes: number
 }
-/** What the engine reports about itself and the PC now. null: it does not say. Speeds are in tokens per second. */
+/** What the engine reports about itself and the device now. null: it does not say. Speeds are in tokens per second. */
 export interface Monitor {
   phase: StrataPhase
   reading: number | null; writing: number | null
@@ -209,15 +211,17 @@ export interface Monitor {
 }
 /** well: all of it is on the graphics card. slow: it shares graphics memory and memory. */
 export type Level = 'well' | 'slow' | 'too_big' | 'unsupported'
-export interface StrataPart { name: string; by: string; licence: string; page: string; /** Bytes that are still to be downloaded. null: not known for this PC. */ size: number | null }
+export interface StrataPart { name: string; by: string; licence: string; page: string; /** Bytes that are still to be downloaded. null: not known for this device. */ size: number | null }
 /** One version of a model, in the two menus. */
 export interface StrataChoice {
   id: string; /** The model it stands under. */ group: string; model: string; /** Of this version. */ label: string; name: string; build: string; about: string
   /** What must fit into graphics memory and memory, and all that is downloaded. */
   bytes: number; download: number
-  /** An estimate for this PC. tested: somebody ran exactly this with Zorqel on such a card. */
+  /** An estimate for this device. tested: somebody ran exactly this with Zorqel on such a card. */
   level: Level; tested: boolean; reason: string; recommended: boolean
   installed: boolean; /** Its installation is not done. */ begun: boolean
+  /** All its files are on this device, looked up just now. folder: where an installed one should have them. */
+  downloaded: boolean; folder: string | null
 }
 /** Everything the user sees before the installation. */
 export interface StrataOffer {
@@ -233,8 +237,8 @@ export interface StrataOffer {
   model: StrataPart; engine: StrataPart
   /** Beside the model: for pictures and for drafting. */
   parts: StrataPart[]
-  /** Where the model goes. */
-  folder: string
+  /** Where the model goes, or already is. own: Zorqel downloaded it. fresh: where it goes when nothing is chosen. */
+  folder: string; own: boolean; downloaded: boolean; fresh: string
   /** Where the engine goes, and the bytes it needs there. */
   home: string; needs: number
 }
@@ -280,7 +284,7 @@ export type AppEvent =
 
 export interface McpPreset {
   id: string; name: string; group: string; by: string; about: string
-  /** node and uv: a program on this PC. web: an online service. */
+  /** node and uv: a program on this device. web: an online service. */
   needs: 'node' | 'uv' | 'web'
   option?: { kind: 'folder' | 'token'; label: string; help?: string; link?: string }
   note?: string; source: string

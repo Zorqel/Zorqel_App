@@ -35,7 +35,7 @@ export async function tightRoom(strata: Pick<Strata, 'room'>): Promise<{ text: s
   const room = await strata.room()
   if (!room) return null
   const say = (n: number) => `${(n / GB).toFixed(1)} GB`
-  if (room.memory < GB) return { stop: true, text: `Only ${say(room.memory)} of memory is free, and the PC could freeze. Close other programs.` }
+  if (room.memory < GB) return { stop: true, text: `Only ${say(room.memory)} of memory is free, and the device could freeze. Close other programs.` }
   if (room.memory < 2 * GB) return { stop: false, text: `Only ${say(room.memory)} of memory is free next to the model. The test may be slow.` }
   if (room.graphics !== null && room.graphics < GB / 2) return { stop: false, text: `Only ${say(room.graphics)} of graphics memory is free next to the model. A program that needs the graphics card may be slow or not start.` }
   return null

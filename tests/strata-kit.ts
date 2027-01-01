@@ -110,7 +110,7 @@ export async function strataKit(versions: string[]) {
     const list = Buffer.from(JSON.stringify({ control: { version, packages: [pack(control, 'control.zip')] }, shape_engines: { packages: [{ ...pack(engine, 'q4-lite-hip.tar.gz'), shape: 'q4_lite', backend: 'hip', variant: '', version }, { ...pack(small, 'inkling-hip-rdna3.tar.gz'), shape: 'inkling2', backend: 'hip', variant: 'rdna3', version }] }, engine: { packages: [{ ...pack(general, 'strata-engine-hip.tar.gz'), backend: 'hip', variant: '', version: '0.9.0' }] } }))
     served.set(`/${version}/control.zip`, control); served.set(`/${version}/q4-lite-hip.tar.gz`, engine); served.set(`/${version}/inkling-hip-rdna3.tar.gz`, small); served.set(`/${version}/strata-engine-hip.tar.gz`, general); served.set(`/${version}/strata-feed.json`, list)
     served.set(`/${version}/strata-feed.json.sig`, Buffer.from(JSON.stringify({ alg: 'ed25519', key_id: sha(raw).slice(0, 16), value: sign(null, list, privateKey).toString('base64') })))
-    return { version, parts: version, files: '', feedHash: sha(list), key: raw.toString('base64'), control: control.length, sizes: { q4_lite: { hip: [engine.length, engine.length] as [number, number] }, inkling2: { rdna3: [small.length, small.length] as [number, number] }, strata: { hip: [general.length, general.length] as [number, number] } } }
+    return { version, parts: version, general: { hip: '0.9.0' }, files: '', feedHash: sha(list), key: raw.toString('base64'), control: control.length, sizes: { q4_lite: { hip: [engine.length, engine.length] as [number, number] }, inkling2: { rdna3: [small.length, small.length] as [number, number] }, strata: { hip: [general.length, general.length] as [number, number] } } }
   })
   const server = createServer((q, r) => {
     const body = served.get(q.url!), range = q.headers.range, from = Number(/bytes=(\d+)-/.exec(range ?? '')?.[1] ?? 0)
@@ -132,7 +132,7 @@ export async function strataKit(versions: string[]) {
   const HELP = Buffer.alloc(30_000, 'HELP')
   served.set('/model/helper.bin', HELP)
   const several: ModelOffer[] = [rich,
-    { ...rich, id: 'fake/HUGE', build: 'HUGE', label: 'HUGE', about: 'for a very large PC', ran: [], memory: 90e9 },
+    { ...rich, id: 'fake/HUGE', build: 'HUGE', label: 'HUGE', about: 'for a very large device', ran: [], memory: 90e9, files: [{ ...rich.files[0]!, name: 'HUGE.gguf' }] },
     { ...rich, id: 'fake/BIG', build: 'BIG', label: 'BIG', about: 'a larger one', ran: [], memory: 25e9, files: [other('BIG'), { ...model.files[0]!, name: 'BIG-2.bin' }] },
     { ...rich, id: 'qwen36/Q4', group: 'second', model: 'Second', name: 'Second', family: 'qwen36', build: 'Q4', label: 'Q4', ran: [], about: 'with the general engine', engine: 'strata', drafts: 2, files: [other('Q4')], fields: ['context', 'drafting', 'pictures', 'temperature'] },
     { ...rich, id: 'inkling/SQ', group: 'third', model: 'Third', name: 'Third', family: 'inkling', build: 'SQ', label: 'SQ', ran: [], about: 'with a helper', engine: 'inkling2', drafts: 1, files: [other('SQ')], drafter: { name: 'helper.bin', url: `${web}/model/helper.bin`, size: HELP.length, sha256: sha(HELP) }, fields: ['context', 'drafting', 'pictures'] }]

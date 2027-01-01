@@ -70,7 +70,7 @@ function others(engine: 'strata' | 'inkling2' | 'glimmer', own: Record<string, u
   } else if (engine === 'inkling2') {
     for (const name of ['--vision', '--vision-reader', '--draft']) drop(name)
     if (sees) args.push('--vision', sees, '--vision-reader', card ? 'gpu' : 'cpu')
-    // "auto": at its first start the engine measures whether guessing ahead helps on this PC.
+    // "auto": at its first start the engine measures whether guessing ahead helps on this device.
     more.drafting = !drafts || !parts.drafter ? 'off' : set.drafting ? 'dflash2' : 'auto'
     if (more.drafting === 'off') args.push('--draft', 'off')
     else more.env = { ...(own.env as object | undefined), STRATA_INK_DFLASH2: parts.drafter }

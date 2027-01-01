@@ -68,7 +68,7 @@ async function start(): Promise<void> {
   // The engine's folder has a short name, because Windows limits how long a path is.
   // Only a build for development may use a stand-in for the engine, for its tests.
   const standIn = app.isPackaged || !process.env.ZORQEL_TEST_STRATA ? null : JSON.parse(readFileSync(process.env.ZORQEL_TEST_STRATA, 'utf8'))
-  const strata = new Strata(path.join(large, 's'), fetch, { folder: path.join(large, 'models'), busy: () => brain.isRunning(), ...(standIn && { ...standIn, ...(standIn.hardware && { hardware: async () => standIn.hardware }), ...(standIn.python && { python: () => standIn.python }) }) })
+  const strata = new Strata(path.join(large, 's'), fetch, { folder: path.join(large, 'models'), places: path.join(data, 'model-folders.json'), busy: () => brain.isRunning(), ...(standIn && { ...standIn, ...(standIn.hardware && { hardware: async () => standIn.hardware }), ...(standIn.python && { python: () => standIn.python }) }) })
   connectStrata(strata, connections, gateway)
   strata.onChange = (state) => emit({ type: 'strata', state })
   const login = { path: process.execPath, args: ['--hidden'] }
@@ -247,7 +247,7 @@ async function start(): Promise<void> {
     'strata.install': async (p) => {
       free()
       if (p?.reuse && !p.folder) throw new Error('Choose the folder with the model files first.')
-      const place = p && { reuse: p.reuse, folder: p.folder ?? (await strata.offer(null, false, p.id)).folder, ...(p.id && { id: p.id }) }
+      const usual = p && !p.folder ? await strata.offer(null, false, p.id) : null, place = p && { reuse: usual ? !usual.own : p.reuse, folder: p.folder ?? usual!.folder, ...(p.id && { id: p.id }) }
       // It takes long, so the page follows its state and does not wait.
       void strata.install(place ?? undefined).catch(() => {})
     },
