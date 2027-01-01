@@ -792,4 +792,5 @@ Asked for by the owner, after the example of Strata: a version whose files are o
 - **Deleting:** files that Zorqel downloaded stay its own after the model was deleted without them, and can be deleted later. Files of the user are only read, as before.
 - **The engine is shown with its own number,** such as "Strata engine 0.1.99", and not with the one of the Strata app (0.2.47). The general engine has 0.1.98 for AMD and 0.1.97 for NVIDIA, and only these are accepted.
 - **"Device" instead of "PC"** in the app, the installer and the public documents, as the owner asked. These notes and the texts of earlier versions stay as they were written.
+- **The tray also holds Zorqel while a model is loaded,** is being loaded or downloaded, and not only while sharing is on (this replaces D43 and D44 in this point). The owner expected that: deleting the last model had turned sharing off, and then closing the window ended Zorqel. When the model is unloaded while there is no window, the icon stays, because it is the only way back.
 - **Models that Strata cannot run** (such as Gemma 4) could run with llama.cpp. The owner put this off to a later version.

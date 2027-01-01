@@ -314,21 +314,28 @@ async function start(): Promise<void> {
     const choice = dialog.showMessageBoxSync(window!, { type: 'question', message: 'A task is still running. Stop it and close Zorqel?', detail: 'Changes made so far stay in the folder, and you can still undo them later.', buttons: ['Stop and close', 'Keep working'], defaultId: 1, cancelId: 1, noLink: true })
     return choice === 0
   }
+  // A model that is loaded, or on its way, goes on without the window, and so does sharing.
+  const goesOn = () => share.isOn() || ['installing', 'starting', 'ready'].includes(strata.state().phase)
   const drawTray = () => {
-    if (!share.isOn()) { tray?.destroy(); tray = null; return }
+    if (closing) return
+    // Without a window, the icon is the only way back. So it stays until the window is open again.
+    if (!goesOn() && window?.isVisible() !== false) { tray?.destroy(); tray = null; return }
     if (!tray) {
       tray = new Tray(icon)
       tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Open Zorqel', click: showWindow }, { type: 'separator' }, { label: 'Quit', click: () => { if (mayStop()) app.quit() } }]))
       tray.on('click', showWindow)
     }
-    const { status } = share.state()
-    tray.setToolTip(status === 'on' ? 'Zorqel: your model is shared' : 'Zorqel: sharing is on, but does not work now')
+    const { phase } = strata.state()
+    tray.setToolTip(share.isOn() ? (share.state().status === 'on' ? 'Zorqel: your model is shared' : 'Zorqel: sharing is on, but does not work now') : phase === 'ready' ? 'Zorqel: your model is loaded' : phase === 'installing' || phase === 'starting' ? 'Zorqel: getting your model ready' : 'Zorqel')
   }
   share.onChange = (state) => { emit({ type: 'share', state }); drawTray() }
-  drawTray()
+  strata.onChange = (state) => { emit({ type: 'strata', state }); drawTray() }
+  window.on('show', drawTray)
+  if (quietly) drawTray()
   window.on('close', (event) => {
     if (closing) return
-    if (tray) {
+    if (goesOn()) {
+      drawTray()
       event.preventDefault()
       window?.hide()
       return

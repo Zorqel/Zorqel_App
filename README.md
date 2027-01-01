@@ -27,11 +27,11 @@ Open **Settings > Models**, choose a model, and press one button. Zorqel gets th
 - **Use files you already have.** Zorqel remembers where they are, marks the version as **Downloaded** and loads it with one click.
 - **Load settings:** context, drafting, pictures and expert settings, depending on the model. If they do not fit, one button brings back the last ones that worked.
 - **Speed test and monitor:** reading and writing speed, context, graphics memory and temperature, measured on your device.
-- **Gives the memory back** when nobody uses the model, and loads it again with your next message.
+- **Stays ready.** While a model is loaded, closing the window keeps Zorqel next to the clock. It gives the memory back when nobody uses the model, and loads it again with your next message.
 
 ### Share a model with your devices
 
-Turn on sharing, and another Zorqel can use the model of this device, as can any program for OpenAI-compatible servers. It is off by default and always protected by a key. Other devices reach the model and its monitor only, never your chats, files, tools or settings. Zorqel can stay next to the clock, start with Windows and keep the device awake.
+Turn on sharing, and another Zorqel can use the model of this device, as can any program for OpenAI-compatible servers. It is off by default and always protected by a key. Other devices reach the model and its monitor only, never your chats, files, tools or settings. Zorqel can start with Windows and keep the device awake.
 
 ### Your own server or a cloud provider
 

@@ -341,6 +341,7 @@ The engine comes first. With an AMD card, it says whether it can use the card be
 
 - **Memory:** the model leaves the graphics card after 15 minutes without use, and loads again with the next message. That takes about half a minute. You can change the time.
 - **Pictures:** the model sees them in Chat and in Brain. The graphics card reads them, which takes some of its memory. You can turn this off under Load settings.
+- **Closing the window** while a model is loaded, or while one is being downloaded, does not end Zorqel. It stays next to the clock. Click the icon to open it again, or choose **Quit** there.
 - **Load settings:** context, drafting, pictures and more. "Recommended" is a good start. If settings do not fit, one button brings back the last ones that worked.
 - **Speed test:** measures your device with the settings you use now.
 - **Monitor:** speed, context, graphics memory, temperature. "Not available" means that the engine does not say it.

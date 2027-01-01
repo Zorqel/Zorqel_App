@@ -18,6 +18,12 @@ const status = (page: string, k = key) => fetch(address + page, { headers: { aut
 /** The same message as a click on the X. */
 const windows = (what: string) => execFileSync('powershell.exe', ['-NoProfile', '-Command', `(Get-Process -Id ${app.child.pid}).${what}`], { encoding: 'utf8' }).trim()
 const clickX = () => windows('CloseMainWindow()')
+/** Zorqel is opened a second time, and the first one shows its window again. */
+const openAgain = async () => {
+  const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE
+  spawn(path.resolve('node_modules/electron/dist/electron.exe'), ['.', `--user-data-dir=${dir}`], { env, stdio: 'ignore' })
+  await expect.poll(hidden, { timeout: 15_000 }).toBe(false)
+}
 const hidden = () => windows('MainWindowHandle') === '0'
 
 test.beforeAll(async () => {
@@ -72,9 +78,7 @@ test('goes on without a window, and comes back when Zorqel is opened again', asy
   await expect.poll(hidden).toBe(true)
   expect(app.child.exitCode).toBeNull()
   expect(await status('/models')).toBe(200)
-  const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE
-  spawn(path.resolve('node_modules/electron/dist/electron.exe'), ['.', `--user-data-dir=${dir}`], { env, stdio: 'ignore' })
-  await expect.poll(hidden, { timeout: 15_000 }).toBe(false)
+  await openAgain()
 })
 
 test('a new key locks out the old one', async () => {
@@ -134,10 +138,21 @@ test('another Zorqel sees how the shared model is doing, but only with the key',
   await app.page.getByRole('tab', { name: 'Models' }).click()
 })
 
-test('after turning it off nothing answers, and closing the window ends Zorqel', async () => {
+test('without sharing, a loaded model keeps Zorqel next to the clock, and without one closing the window ends it', async () => {
   await button('Turn off sharing').click()
   await expect(button('Turn on sharing')).toBeVisible()
   expect(await status('/models')).toBe(0)
+  const phase = () => app.page.evaluate(async () => (await (window as any).zorqel.invoke('strata.get')).value.phase)
+  await expect.poll(phase).toBe('ready')
+  await expect(app.page.getByRole('tabpanel')).toContainText('While it is loaded, closing the window does not end Zorqel')
+  clickX()
+  await expect.poll(hidden).toBe(true)
+  expect([app.child.exitCode, await phase()]).toEqual([null, 'ready'])
+  // The model is unloaded while there is no window: Zorqel still can be opened.
+  await app.page.evaluate(() => (window as any).zorqel.invoke('strata.stop'))
+  await expect.poll(phase).toBe('stopped')
+  expect(app.child.exitCode).toBeNull()
+  await openAgain()
   expect(app.errors).toEqual([])
   const gone = new Promise((r) => app.child.once('exit', r))
   clickX()

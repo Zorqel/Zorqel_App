@@ -195,7 +195,7 @@ function Installed({ state }: { state: StrataState }) {
   return (
     <section className="card" aria-label="The model on this device">
       <header><div><h2>{state.name}, {state.build}</h2><p className="hint">Choose it in Chat or Brain, in the list of models under "Built-in model". Strata engine {state.version && state.engines[state.version]}.</p></div><span className={`tag ${state.phase === 'ready' ? 'allowed' : state.phase === 'failed' ? 'not_allowed' : ''}`}>{name}</span></header>
-      {working && state.phase !== 'stopping' ? <Progress state={state} /> : state.phase === 'failed' ? <p className="error" role="alert">{state.text}</p> : <><p>{about}</p>{state.text && <p className="warn" role="status">{state.text}</p>}</>}
+      {working && state.phase !== 'stopping' ? <Progress state={state} /> : state.phase === 'failed' ? <p className="error" role="alert">{state.text}</p> : <><p>{about}</p>{state.phase === 'ready' && <p className="hint">While it is loaded, closing the window does not end Zorqel. It stays next to the clock, and "Quit" there ends it.</p>}{state.text && <p className="warn" role="status">{state.text}</p>}</>}
       {state.lowered && <p className="warn">Memory was short, so it runs with lower settings. It may remember less of a long conversation, or be slower.</p>}
       <div className="row">
         {/* Its result is shown above, so it is not awaited here and can be stopped. */}
