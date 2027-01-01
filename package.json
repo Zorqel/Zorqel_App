@@ -1,7 +1,7 @@
 {
   "name": "zorqel",
   "productName": "Zorqel",
-  "version": "0.2.0-beta",
+  "version": "0.2.1-beta",
   "description": "Local-first AI chat and coding for Windows",
   "license": "MIT",
   "author": "Zorqel Digital",
@@ -28,6 +28,7 @@
     "pdfjs-dist": "6.5.438",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "sherpa-onnx-node": "2.0.4",
     "typescript": "7.1.2",
     "vite": "8.4.6",
     "vitest": "5.1.2",
@@ -42,10 +43,11 @@
     "assets": "node scripts/assets.mjs",
     "engine": "install-electron && node scripts/opencode.mjs",
     "sandbox": "node scripts/sandbox.mjs",
+    "voice": "node scripts/voice.mjs",
     "build": "npm run typecheck && npm run assets && electron-vite build",
     "test": "vitest run",
     "test:app": "playwright test",
     "screens": "playwright test -c playwright.screens.config.ts",
-    "dist": "npm run engine && npm run sandbox && npm run build && electron-builder --win"
+    "dist": "npm run engine && npm run sandbox && npm run voice && npm run build && electron-builder --win"
   }
 }

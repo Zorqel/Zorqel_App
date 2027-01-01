@@ -23,6 +23,7 @@ jobs:
       - run: npm ci
       - run: npm run engine
       - run: npm run sandbox
+      - run: npm run voice
       - run: npm run build
       # The sandbox needs Windows 11 or a server with the same parts. Without it, the tests that need it cannot run here.
       - { id: box, name: Is the sandbox available, run: node scripts/can-sandbox.mjs }

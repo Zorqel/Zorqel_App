@@ -43,12 +43,14 @@
       RMDir /r "${ZORQEL_DATA}\data\tools"
     keepTools:
   ${endIf}
-  ; Only the two folders that Zorqel makes there. A model on another drive, and files that the user already had, stay.
+  ; Only the folders that Zorqel makes there. A model on another drive, and files that the user already had, stay.
   ${if} ${FileExists} "${ZORQEL_LARGE}\s\*.*"
   ${orIf} ${FileExists} "${ZORQEL_LARGE}\models\*.*"
-    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete the model on this device and its engine? They can take more than 30 GB.$\r$\n$\r$\nA model that Zorqel put on another drive stays there, in the folder $\"Zorqel models$\". Model files that you already had stay too." /SD IDNO IDNO keepLarge
+  ${orIf} ${FileExists} "${ZORQEL_LARGE}\voice\*.*"
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete the models on this device, their engine and the one for voice input? They can take more than 30 GB.$\r$\n$\r$\nA model that Zorqel put on another drive stays there, in the folder $\"Zorqel models$\". Model files that you already had stay too." /SD IDNO IDNO keepLarge
       RMDir /r "${ZORQEL_LARGE}\s"
       RMDir /r "${ZORQEL_LARGE}\models"
+      RMDir /r "${ZORQEL_LARGE}\voice"
       RMDir "${ZORQEL_LARGE}"
     keepLarge:
   ${endIf}

@@ -12,6 +12,8 @@ extraResources:
   - { from: vendor/sandbox, to: sandbox }
   # The builder leaves out folders with this name unless they are named.
   - { from: vendor/sandbox/node_modules, to: sandbox/node_modules, filter: ['**/*'] }
+  - { from: vendor/voice, to: voice }
+  - { from: vendor/voice/node_modules, to: voice/node_modules, filter: ['**/*'] }
   - { from: THIRD_PARTY_NOTICES.md, to: THIRD_PARTY_NOTICES.md }
 npmRebuild: false
 publish: null

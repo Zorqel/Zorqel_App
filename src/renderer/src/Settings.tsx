@@ -9,6 +9,7 @@ import { UpdateSettings } from './Update'
 import { SetupDialog } from './ModelSetup'
 import { SetupTab } from './Setup'
 import { Confirm, Dialog, ErrorText, useAction } from './ui'
+import { VoiceSettings } from './Voice'
 
 interface Props { connections: Connection[]; models: Model[]; servers: McpServer[]; settings: SettingsType; onSettings: (s: SettingsType) => void; reload: () => Promise<void>; onClose: () => void; tab?: SettingsTab }
 const TABS: SettingsTab[] = ['Connections', 'Models', 'Tools', 'Brain', 'Sandbox', 'General']
@@ -370,6 +371,7 @@ function General({ settings, onSettings, models, connections }: Props) {
       <label className="check"><input type="checkbox" checked={settings.enterSends} onChange={(e) => set({ enterSends: e.target.checked })} /> Enter sends the message, Shift+Enter starts a new line</label>
       <h3>Keyboard</h3>
       <dl className="keys"><dt>Ctrl+N</dt><dd>New chat</dd><dt>Ctrl+K</dt><dd>Search chats</dd><dt>Ctrl+,</dt><dd>Settings</dd><dt>Ctrl+B</dt><dd>Hide or show the sidebar</dd><dt>Ctrl+.</dt><dd>Stop the reply</dd><dt>Ctrl+L</dt><dd>Go to the message box</dd></dl>
+      <VoiceSettings />
       <UpdateSettings />
       <h3>About</h3>
       <p>Zorqel {info?.version}, free and open source under the MIT licence. It collects no usage data. Messages go only to the servers you connect. How it looks for updates is described above.</p>
